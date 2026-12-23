@@ -1,0 +1,10 @@
+numpy
+scikit-learn
+faiss-cpu
+pypdf
+fastapi
+uvicorn
+pytest
+httpx
+anthropic              # only for LLM answers (set ANTHROPIC_API_KEY)
+# sentence-transformers  # uncomment for better retrieval: --embedder st:all-MiniLM-L6-v2
