@@ -122,6 +122,53 @@ describe("Express API", () => {
     expect(disallowed.headers["access-control-allow-origin"]).toBeUndefined();
   });
 
+  it("enforces per-IP rate limiting on POST /chat", async () => {
+    const app = createApp({
+      llmProvider: new OfflineLlmProvider(),
+      ragClient: {
+        async searchPolicies() {
+          return { answer: "24 days.", sources: [] };
+        },
+        async checkHealth() {
+          return { ok: true };
+        }
+      },
+      rateLimitMaxPerMin: 2
+    });
+
+    const r1 = await request(app).post("/chat").send({ employee_id: "emp-001", message: "Hi 1" });
+    const r2 = await request(app).post("/chat").send({ employee_id: "emp-001", message: "Hi 2" });
+    const r3 = await request(app).post("/chat").send({ employee_id: "emp-001", message: "Hi 3" });
+
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect(r3.status).toBe(429);
+    expect(r3.body.error).toMatch(/rate limit/i);
+  });
+
+  it("enforces the configurable daily model call cap", async () => {
+    const app = createApp({
+      llmProvider: new OfflineLlmProvider(),
+      ragClient: {
+        async searchPolicies() {
+          return { answer: "24 days.", sources: [] };
+        },
+        async checkHealth() {
+          return { ok: true };
+        }
+      },
+      dailyModelCallCap: 2
+    });
+
+    // OfflineLlmProvider makes 2 generate() calls per /chat (route + format)
+    const r1 = await request(app).post("/chat").send({ employee_id: "emp-001", message: "Hi" });
+    const r2 = await request(app).post("/chat").send({ employee_id: "emp-001", message: "Hi again" });
+
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(429);
+    expect(r2.body.error).toMatch(/daily model call cap/i);
+  });
+
   it("enforces confirm-before-submit, ownership, and idempotency for expense claims", async () => {
     const { app, claimService } = makeTestApp();
 

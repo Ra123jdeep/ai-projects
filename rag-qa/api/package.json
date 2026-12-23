@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval:agent": "node scripts/eval_agent.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

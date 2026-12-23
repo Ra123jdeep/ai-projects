@@ -1,4 +1,5 @@
 import { AGENT_TOOLS } from "../providers/llmProvider.js";
+import { createDailyCapTracker } from "./dailyCap.js";
 
 export const MAX_AGENT_STEPS = 5;
 
@@ -40,7 +41,12 @@ function bindEmployeeId(toolName, rawInput, employeeId) {
 /**
  * Runs the tool-calling agent loop (up to MAX_AGENT_STEPS = 5 iterations).
  */
-export function createAgentService({ llmProvider, toolRunner, logger = console }) {
+export function createAgentService({
+  llmProvider,
+  toolRunner,
+  logger = console,
+  dailyCap = createDailyCapTracker()
+}) {
   return {
     async chat({ employee_id, message, history = [] }) {
       const workingMessages = [
@@ -58,6 +64,7 @@ export function createAgentService({ llmProvider, toolRunner, logger = console }
       const toolCallsMade = [];
 
       for (let step = 0; step < MAX_AGENT_STEPS; step += 1) {
+        dailyCap.consume();
         const response = await llmProvider.generate({
           system: SYSTEM_PROMPT,
           messages: workingMessages,
