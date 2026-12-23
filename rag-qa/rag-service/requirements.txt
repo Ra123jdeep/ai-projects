@@ -7,4 +7,5 @@ uvicorn
 pytest
 httpx
 anthropic              # only for LLM answers (set ANTHROPIC_API_KEY)
-# sentence-transformers  # uncomment for better retrieval: --embedder st:all-MiniLM-L6-v2
+# Optional for dense/multilingual retrieval (requires internet to download models):
+# sentence-transformers

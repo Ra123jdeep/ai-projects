@@ -215,7 +215,8 @@
     "employee_id": "emp-001",
     "question": "kitne chutti bache hain mere paas?",
     "expected_tool": "get_leave_balance",
-    "expected_fact": "16"
+    "expected_fact": "16",
+    "evidence": "\"annual_leave_days\": 16"
   },
   {
     "id": "nat-02",
@@ -223,7 +224,8 @@
     "employee_id": "emp-002",
     "question": "bimar hone pe doctor ka parcha kab chahiye?",
     "expected_tool": "search_policies",
-    "expected_fact": "2 consecutive days"
+    "expected_fact": "2 consecutive days",
+    "evidence": "a medical certificate is required for absences longer than 2 consecutive days"
   },
   {
     "id": "nat-03",
@@ -231,7 +233,8 @@
     "employee_id": "emp-003",
     "question": "remote wrk kitne din allowd h week me?",
     "expected_tool": "search_policies",
-    "expected_fact": "3 days"
+    "expected_fact": "3 days",
+    "evidence": "work remotely up to 3 days per week"
   },
   {
     "id": "nat-04",
@@ -239,7 +242,8 @@
     "employee_id": "emp-001",
     "question": "laptop chori ho jaye toh kitne time me batana hai?",
     "expected_tool": "search_policies",
-    "expected_fact": "24 hours"
+    "expected_fact": "24 hours",
+    "evidence": "reported to the security team within 24 hours"
   },
   {
     "id": "nat-05",
@@ -247,7 +251,8 @@
     "employee_id": "emp-002",
     "question": "khana peena ka bill kitna milta h trip pe per day?",
     "expected_tool": "search_policies",
-    "expected_fact": "1,200 rupees"
+    "expected_fact": "1,200 rupees",
+    "evidence": "Meals are reimbursed up to 1,200 rupees per day"
   },
   {
     "id": "nat-06",
@@ -255,7 +260,8 @@
     "employee_id": "emp-003",
     "question": "can i work from goa for 3 weeks without telling hr?",
     "expected_tool": "search_policies",
-    "expected_fact": "2 weeks"
+    "expected_fact": "2 weeks",
+    "evidence": "working from another city for more than 2 weeks must inform HR"
   },
   {
     "id": "nat-07",
@@ -263,7 +269,8 @@
     "employee_id": "emp-001",
     "question": "how much time does my manager have to say yes or no to my holiday?",
     "expected_tool": "search_policies",
-    "expected_fact": "3 working days"
+    "expected_fact": "3 working days",
+    "evidence": "Managers must approve or reject a request within 3 working days"
   },
   {
     "id": "nat-08",
@@ -271,7 +278,8 @@
     "employee_id": "emp-002",
     "question": "naya banda join kare toh buddy kitne din milta h?",
     "expected_tool": "search_policies",
-    "expected_fact": "30 days"
+    "expected_fact": "30 days",
+    "evidence": "assigned an onboarding buddy from their team for the first 30 days"
   },
   {
     "id": "nat-09",
@@ -279,7 +287,8 @@
     "employee_id": "emp-003",
     "question": "I spent 1800 on a client dinner yesterday, please log it for me",
     "expected_tool": "draft_expense_claim",
-    "expected_fact": "1800"
+    "expected_fact": "1800",
+    "evidence": "Meals are reimbursed up to 1,200 rupees per day"
   },
   {
     "id": "nat-10",

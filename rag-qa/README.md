@@ -72,4 +72,5 @@ Results are saved to `api/results/eval_<mode>_<date>.json`. Held-out cases can b
 - **Simple word-overlap faithfulness proxy**: `rag/metrics.py` checks lexical token overlap rather than semantic NLI/entailment.
 - **No knowledge graph**: Retrieval uses flat chunk similarity without entity/relationship graphs.
 - **No multi-agent orchestration**: Uses a single tool-calling loop capped at 5 steps.
-- **Small test set**: `rag-service/data/testset.jsonl` is small, and `api/tests/agent_cases.json` is a synthetic 35-case suite.
+- **Small test set**: `rag-service/data/testset.jsonl` has 18 questions, and `api/tests/agent_cases.json` is a synthetic 35-case suite.
+- **Saturated experiment corpus & lexical IDK gate**: The `rag.experiment` corpus is only 6 synthetic documents, rows at chunk size 60+ are saturated (`hit@1 = 1.0`, `hit@3 = 1.0`), and the extractive `"I don't know."` gate is lexical (IDF-weighted token overlap + TF-IDF score) so it does not use dense embedders.

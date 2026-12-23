@@ -24,8 +24,9 @@ def main():
     for size in a.sizes:
         for overlap in (0, size // 4):
             rag = RAG(a.docs, chunk_size=size, overlap=overlap, embedder=a.embedder, generator="extractive")
-            rows.append({"embedder": a.embedder, "chunk_size": size, "overlap": overlap,
-                         **evaluate(rag, testset)})
+            metrics = evaluate(rag, testset)
+            metrics["faithfulness"] = "not meaningful for extractive answers"
+            rows.append({"embedder": a.embedder, "chunk_size": size, "overlap": overlap, **metrics})
 
     Path(a.out).mkdir(exist_ok=True)
     cols = list(rows[0])
