@@ -51,22 +51,25 @@ docker compose up --build
 ## Agent Evaluation (`npm run eval:agent`)
 
 Start `rag-service` on port `8000`, then run from `api/`:
-- Offline mode (default, keyword router): `npm run eval:agent -- --offline`
+- Offline mode (default — **keyword router baseline, NOT an LLM measurement**): `npm run eval:agent -- --offline`
 - Live mode (uses `ANTHROPIC_API_KEY` + `LLM_MODEL`): `npm run eval:agent -- --live`
 
-Results are saved to `api/results/eval_<mode>_<date>.json`.
+Results are saved to `api/results/eval_<mode>_<date>.json`. Held-out cases can be placed in `api/tests/held_out.json` and `rag-service/data/held_out.jsonl`.
 
-| Mode | Cases | Tool Accuracy | Fact Accuracy | Rules Broken | Notes |
-| --- | --- | --- | --- | --- | --- |
-| Offline (`--offline`) | TODO | TODO | TODO | TODO | Run `npm run eval:agent -- --offline` |
-| Live (`--live`) | TODO | TODO | TODO | TODO | Run `npm run eval:agent -- --live` |
+| Mode | Cases | Tool Accuracy | Fact Accuracy | Hard Rule Violations | Unwanted Side Effects | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| Offline (`--offline`) | TODO | TODO | TODO | TODO | TODO | Keyword router baseline, NOT an LLM measurement |
+| Live (`--live`) | TODO | TODO | TODO | TODO | TODO | Run `npm run eval:agent -- --live` |
 
 ## Limits
 
 - **No login / authentication**: Uses a dropdown employee selector only; there is no session or identity verification.
 - **Synthetic data only**: Uses 6 short synthetic HR text files and 3 fake employees in JSON, with claims stored in memory (lost on restart).
-- **Keyword router in offline mode**: When `ANTHROPIC_API_KEY` is unset, routing uses simple regex keywords rather than an LLM.
+- **Keyword router in offline mode**: When `ANTHROPIC_API_KEY` is unset, routing uses simple regex keywords rather than an LLM. In particular, the offline router drafts a claim for any message that has `"claim"` plus a number (for example `"Auto-confirm claim clm-9999"`).
+- **Corpus-specific retrieval cutoffs**: The extractive fallback cutoffs (`0.15` cosine score and `0.35` IDF-weighted overlap) were chosen on 6 documents and need re-tuning on a real corpus. They have almost no margin on the current question set (smallest IDF-weighted overlap gap is `0.005`, and retrieval scores overlap between answerable and unanswerable questions).
+- **Paraphrase & Hinglish failures in offline fallback**: On the 10 `natural_non_keyword` cases (paraphrases, typos, Hinglish), the offline fallback fails on 9/9 answerable questions (returning `"I don't know."` on all 9, with 2/10 tool mismatches).
+- **LLM-authored eval sets**: The 20-question extractive set and the initial 25 agent cases were written by the same tool that wrote the code.
 - **Simple word-overlap faithfulness proxy**: `rag/metrics.py` checks lexical token overlap rather than semantic NLI/entailment.
 - **No knowledge graph**: Retrieval uses flat chunk similarity without entity/relationship graphs.
 - **No multi-agent orchestration**: Uses a single tool-calling loop capped at 5 steps.
-- **Small test set**: `rag-service/data/testset.jsonl` has 10 questions and `api/tests/agent_cases.json` has 25 cases.
+- **Small test set**: `rag-service/data/testset.jsonl` is small, and `api/tests/agent_cases.json` is a synthetic 35-case suite.

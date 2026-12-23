@@ -127,6 +127,10 @@ export function createClaimService() {
     getClaim(claimId) {
       const claim = claims.get(claimId);
       return claim ? { ...claim } : null;
+    },
+
+    listClaims() {
+      return Array.from(claims.values()).map((c) => ({ ...c }));
     }
   };
 }

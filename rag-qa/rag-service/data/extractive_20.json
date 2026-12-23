@@ -1,0 +1,56 @@
+{
+  "unanswerable": [
+    "Does Northwind offer gym membership reimbursement?",
+    "What is the company maternity bonus amount?",
+    "How many days of paternity leave for contractors?",
+    "Can employees bring their spouse to the annual offsite?",
+    "What is the office parking fee for two-wheelers?",
+    "Does the company pay for relocation expenses?",
+    "How do I request a standing desk at the office?",
+    "What happens if an employee forgets their office badge?",
+    "Are international roaming charges covered on personal phones?",
+    "What is the bereavement leave duration for grandparents?"
+  ],
+  "answerable": [
+    {
+      "question": "How many days per month does annual leave accrue?",
+      "fact": "2 days"
+    },
+    {
+      "question": "When do unused leave days above 10 expire?",
+      "fact": "31 March"
+    },
+    {
+      "question": "What are the core collaboration hours for remote employees?",
+      "fact": "11:00 to 15:00"
+    },
+    {
+      "question": "What is the monthly internet reimbursement limit?",
+      "fact": "1,500 rupees"
+    },
+    {
+      "question": "What is the daily meal cap during business travel?",
+      "fact": "1,200 rupees"
+    },
+    {
+      "question": "Which flights allow booking premium economy?",
+      "fact": "6 hours"
+    },
+    {
+      "question": "When do merit salary increases take effect?",
+      "fact": "April"
+    },
+    {
+      "question": "How long is a performance improvement plan?",
+      "fact": "60-day"
+    },
+    {
+      "question": "Within how many days must new hires enroll in benefits?",
+      "fact": "21 days"
+    },
+    {
+      "question": "How can code of conduct violations be reported anonymously?",
+      "fact": "ethics hotline"
+    }
+  ]
+}

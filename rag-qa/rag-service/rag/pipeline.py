@@ -1,6 +1,6 @@
 from .chunking import chunk_documents
 from .embed import get_embedder
-from .generate import answer
+from .generate import answer, compute_idf
 from .index import VectorIndex
 from .loader import load_documents
 
@@ -11,6 +11,7 @@ class RAG:
         if not docs:
             raise ValueError(f"No .txt/.md/.pdf documents found in {docs_dir}")
         self.chunks = chunk_documents(docs, chunk_size, overlap)
+        self.idf_data = compute_idf([c["text"] for c in self.chunks])
         self.index = VectorIndex(get_embedder(embedder), self.chunks)
         self.top_k, self.generator = top_k, generator
 
@@ -19,5 +20,13 @@ class RAG:
 
     def ask(self, question):
         hits = self.retrieve(question)
-        return {"answer": answer(question, [h["text"] for h in hits], self.generator),
-                "sources": hits}
+        return {
+            "answer": answer(
+                question,
+                [h["text"] for h in hits],
+                self.generator,
+                scores=[h["score"] for h in hits],
+                idf_data=self.idf_data,
+            ),
+            "sources": hits,
+        }

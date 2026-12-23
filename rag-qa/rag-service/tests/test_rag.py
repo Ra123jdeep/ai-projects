@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from rag.chunking import chunk_words
 from rag.evaluate import evaluate, load_testset
+from rag.generate import extractive_answer
 from rag.metrics import faithfulness, first_hit_rank, hit_rate_at_k, mrr
 from rag.pipeline import RAG
 
@@ -45,6 +46,18 @@ def test_answers_a_question(rag):
 
 def test_unknown_question_says_idk(rag):
     assert rag.ask("zzz qqq xxx")["answer"] == "I don't know."
+    assert rag.ask("Does the company cover dental braces and orthodontics?")["answer"] == "I don't know."
+    assert rag.ask("Are pets allowed in the Bengaluru office?")["answer"] == "I don't know."
+
+
+def test_extractive_dedup_and_skips_title_fragments():
+    contexts = [
+        "Northwind Remote Work Policy. Employees may work remotely up to 3 days per week.",
+        "Employees may work remotely up to 3 days per week. Core hours are 11:00 to 15:00."
+    ]
+    ans = extractive_answer("How many days can employees work remotely?", contexts)
+    assert "Northwind Remote Work Policy" not in ans
+    assert ans.count("Employees may work remotely up to 3 days per week.") == 1
 
 
 def test_api(monkeypatch):
