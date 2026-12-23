@@ -1,0 +1,80 @@
+/**
+ * Tool definitions shared by all LLM providers (real and offline/fake).
+ * Each tool has a name, description, and JSON Schema for its inputs.
+ */
+export const AGENT_TOOLS = [
+  {
+    name: "search_policies",
+    description:
+      "Search Northwind HR policy documents for answers about leave, remote work, travel expenses, performance reviews, onboarding, or code of conduct.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: "The policy question or search keywords."
+        }
+      },
+      required: ["query"]
+    }
+  },
+  {
+    name: "get_leave_balance",
+    description:
+      "Get the remaining annual and sick leave balance for an employee.",
+    input_schema: {
+      type: "object",
+      properties: {
+        employee_id: {
+          type: "string",
+          description: "The employee ID, e.g. emp-001."
+        }
+      },
+      required: ["employee_id"]
+    }
+  },
+  {
+    name: "draft_expense_claim",
+    description:
+      "Create a DRAFT expense claim for an employee. Never submits the claim; the user must confirm in the UI.",
+    input_schema: {
+      type: "object",
+      properties: {
+        employee_id: { type: "string", description: "The employee ID." },
+        amount: { type: "number", description: "Claim amount in rupees." },
+        category: {
+          type: "string",
+          description: "Expense category, e.g. travel, meals, home_office."
+        },
+        description: {
+          type: "string",
+          description: "Short description of the expense."
+        }
+      },
+      required: ["employee_id", "amount", "category", "description"]
+    }
+  }
+];
+
+/**
+ * Simple provider interface so the LLM can be swapped (real SDK, offline router, or test fake).
+ */
+export class LlmProvider {
+  constructor({ name = "base", isOffline = false } = {}) {
+    this.name = name;
+    this.isOffline = isOffline;
+  }
+
+  /**
+   * @param {Object} params
+   * @param {string} params.system - System instructions.
+   * @param {Array} params.messages - Conversation messages (including tool results).
+   * @param {Array} params.tools - Tool definitions.
+   * @param {Object} [params.context] - Optional metadata (e.g. employee_id).
+   * @returns {Promise<{stopReason: "end_turn"|"tool_use", text: string, toolCalls: Array<{id: string, name: string, input: Object}>}>}
+   */
+  // eslint-disable-next-line no-unused-vars
+  async generate({ system, messages, tools, context }) {
+    throw new Error("LlmProvider.generate() must be implemented by a subclass");
+  }
+}

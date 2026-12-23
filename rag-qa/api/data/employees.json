@@ -1,0 +1,23 @@
+[
+  {
+    "employee_id": "emp-001",
+    "name": "Asha Rao",
+    "department": "Engineering",
+    "annual_leave_days": 16,
+    "sick_leave_days": 10
+  },
+  {
+    "employee_id": "emp-002",
+    "name": "Rohan Mehta",
+    "department": "Design",
+    "annual_leave_days": 22,
+    "sick_leave_days": 12
+  },
+  {
+    "employee_id": "emp-003",
+    "name": "Priya Nair",
+    "department": "Operations",
+    "annual_leave_days": 8,
+    "sick_leave_days": 7
+  }
+]

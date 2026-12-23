@@ -1,0 +1,93 @@
+import request from "supertest";
+import { describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { OfflineLlmProvider } from "../src/providers/offlineProvider.js";
+import { createClaimService } from "../src/services/claimService.js";
+
+function makeTestApp() {
+  const claimService = createClaimService();
+  const ragClient = {
+    async searchPolicies() {
+      return {
+        answer: "Hotel stays are capped at 8,000 rupees per night in major cities.",
+        sources: [
+          {
+            doc_id: "travel_expenses.txt",
+            chunk_id: 0,
+            score: 0.9,
+            text: "Hotel stays are capped at 8,000 rupees per night in major cities."
+          }
+        ]
+      };
+    },
+    async checkHealth() {
+      return { ok: true, chunks: 12 };
+    }
+  };
+
+  const app = createApp({
+    llmProvider: new OfflineLlmProvider(),
+    ragClient,
+    claimService
+  });
+
+  return { app, claimService };
+}
+
+describe("Express API", () => {
+  it("GET /health returns ok status and offline flag", async () => {
+    const { app } = makeTestApp();
+    const res = await request(app).get("/health");
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("ok");
+    expect(res.body.offline).toBe(true);
+  });
+
+  it("validates POST /chat inputs and returns 400 with clear errors", async () => {
+    const { app } = makeTestApp();
+
+    const missingEmp = await request(app).post("/chat").send({ message: "Hi" });
+    expect(missingEmp.status).toBe(400);
+    expect(missingEmp.body.error).toContain("employee_id");
+
+    const emptyMsg = await request(app)
+      .post("/chat")
+      .send({ employee_id: "emp-001", message: "   " });
+    expect(emptyMsg.status).toBe(400);
+    expect(emptyMsg.body.error).toContain("message");
+
+    const badHistory = await request(app)
+      .post("/chat")
+      .send({ employee_id: "emp-001", message: "Hi", history: "not-an-array" });
+    expect(badHistory.status).toBe(400);
+    expect(badHistory.body.error).toContain("history");
+  });
+
+  it("enforces confirm-before-submit rule for expense claims", async () => {
+    const { app, claimService } = makeTestApp();
+
+    // 1. Chat drafts a claim, never submits it.
+    const chatRes = await request(app).post("/chat").send({
+      employee_id: "emp-002",
+      message: "Please draft an expense claim of 3200 rupees for a hotel stay"
+    });
+    expect(chatRes.status).toBe(200);
+    const claim = chatRes.body.tool_calls[0].output;
+    expect(claim.status).toBe("draft");
+    expect(claimService.getClaim(claim.claim_id).status).toBe("draft");
+
+    // 2. Confirming via POST /claims/:id/confirm submits the claim.
+    const confirmRes = await request(app).post(`/claims/${claim.claim_id}/confirm`);
+    expect(confirmRes.status).toBe(200);
+    expect(confirmRes.body.claim.status).toBe("submitted");
+    expect(confirmRes.body.claim.submitted_at).toBeTruthy();
+
+    // 3. Re-confirming an already submitted claim is rejected.
+    const secondConfirm = await request(app).post(`/claims/${claim.claim_id}/confirm`);
+    expect(secondConfirm.status).toBe(400);
+
+    // 4. Confirming an unknown claim returns 404.
+    const notFound = await request(app).post("/claims/clm-doesnotexist/confirm");
+    expect(notFound.status).toBe(404);
+  });
+});
