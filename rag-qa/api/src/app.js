@@ -13,10 +13,20 @@ export function createApp({
   llmProvider = new OfflineLlmProvider(),
   ragClient = createRagClient(),
   leaveService = createLeaveService(),
-  claimService = createClaimService()
+  claimService = createClaimService(),
+  corsOrigin = process.env.WEB_ORIGIN || "http://localhost:5173"
 } = {}) {
   const app = express();
-  app.use(cors());
+  app.use(
+    cors({
+      origin(requestOrigin, callback) {
+        if (!requestOrigin || requestOrigin === corsOrigin) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      }
+    })
+  );
   app.use(express.json());
 
   const toolRunner = createToolRunner({ ragClient, leaveService, claimService });

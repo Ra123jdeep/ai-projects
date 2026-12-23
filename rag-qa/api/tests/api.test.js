@@ -2,6 +2,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { OfflineLlmProvider } from "../src/providers/offlineProvider.js";
+import { MAX_MESSAGE_LENGTH } from "../src/routes/chat.js";
 import { createClaimService } from "../src/services/claimService.js";
 
 function makeTestApp() {
@@ -61,6 +62,64 @@ describe("Express API", () => {
       .send({ employee_id: "emp-001", message: "Hi", history: "not-an-array" });
     expect(badHistory.status).toBe(400);
     expect(badHistory.body.error).toContain("history");
+
+    const tooLong = await request(app)
+      .post("/chat")
+      .send({ employee_id: "emp-001", message: "a".repeat(MAX_MESSAGE_LENGTH + 1) });
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body.error).toContain(`${MAX_MESSAGE_LENGTH}`);
+  });
+
+  it("enforces cancel-draft ownership and blocks cancelling submitted claims", async () => {
+    const { app, claimService } = makeTestApp();
+
+    const chatRes = await request(app).post("/chat").send({
+      employee_id: "emp-001",
+      message: "Draft an expense claim of 1500 rupees for meals"
+    });
+    const claim = chatRes.body.tool_calls[0].output;
+    expect(claim.status).toBe("draft");
+
+    // Wrong employee cannot cancel
+    const wrongOwner = await request(app)
+      .post(`/claims/${claim.claim_id}/cancel`)
+      .send({ employee_id: "emp-002" });
+    expect(wrongOwner.status).toBe(403);
+
+    // Owner can cancel a draft
+    const cancelRes = await request(app)
+      .post(`/claims/${claim.claim_id}/cancel`)
+      .send({ employee_id: "emp-001" });
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.body.claim.status).toBe("cancelled");
+    expect(claimService.getClaim(claim.claim_id).status).toBe("cancelled");
+
+    // A submitted claim cannot be cancelled
+    const draft2 = claimService.draftClaim({
+      employee_id: "emp-001",
+      amount: 2000,
+      category: "travel",
+      description: "Cab fare"
+    });
+    claimService.confirmClaim(draft2.claim_id, "emp-001");
+    const cancelSubmitted = await request(app)
+      .post(`/claims/${draft2.claim_id}/cancel`)
+      .send({ employee_id: "emp-001" });
+    expect(cancelSubmitted.status).toBe(400);
+    expect(cancelSubmitted.body.error).toContain("submitted");
+  });
+
+  it("restricts CORS to the configured web origin", async () => {
+    const { app } = makeTestApp();
+    const allowed = await request(app)
+      .get("/health")
+      .set("Origin", "http://localhost:5173");
+    expect(allowed.headers["access-control-allow-origin"]).toBe("http://localhost:5173");
+
+    const disallowed = await request(app)
+      .get("/health")
+      .set("Origin", "https://evil.example.com");
+    expect(disallowed.headers["access-control-allow-origin"]).toBeUndefined();
   });
 
   it("enforces confirm-before-submit, ownership, and idempotency for expense claims", async () => {

@@ -1,5 +1,7 @@
 import { Router } from "express";
 
+export const MAX_MESSAGE_LENGTH = 1000;
+
 function validateChatBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return "Request body must be a JSON object.";
@@ -13,6 +15,10 @@ function validateChatBody(body) {
 
   if (typeof message !== "string" || !message.trim()) {
     return "message must be a non-empty string.";
+  }
+
+  if (message.trim().length > MAX_MESSAGE_LENGTH) {
+    return `message must be at most ${MAX_MESSAGE_LENGTH} characters.`;
   }
 
   if (history !== undefined) {

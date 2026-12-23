@@ -61,7 +61,10 @@ describe("LLM Provider selection & AnthropicLlmProvider", () => {
     });
 
     expect(fakeClient.messages.create).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "claude-sonnet-4-20250514" })
+      expect.objectContaining({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1024
+      })
     );
     expect(out.stopReason).toBe("tool_use");
     expect(out.text).toBe("Let me check that.");
