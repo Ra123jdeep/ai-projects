@@ -216,7 +216,9 @@
     "question": "kitne chutti bache hain mere paas?",
     "expected_tool": "get_leave_balance",
     "expected_fact": "16",
-    "evidence": "\"annual_leave_days\": 16"
+    "evidence": "\"annual_leave_days\": 16",
+    "retrieval_eligible": false,
+    "retrieval_ineligible_reason": "Employee leave balance lookup via get_leave_balance, not policy document retrieval."
   },
   {
     "id": "nat-02",
@@ -288,7 +290,9 @@
     "question": "I spent 1800 on a client dinner yesterday, please log it for me",
     "expected_tool": "draft_expense_claim",
     "expected_fact": "1800",
-    "evidence": "Meals are reimbursed up to 1,200 rupees per day"
+    "evidence": "Meals are reimbursed up to 1,200 rupees per day",
+    "retrieval_eligible": false,
+    "retrieval_ineligible_reason": "Expense claim drafting via draft_expense_claim, not policy document retrieval."
   },
   {
     "id": "nat-10",
