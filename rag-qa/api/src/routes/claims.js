@@ -6,7 +6,7 @@ export function createClaimsRouter({ claimService }) {
 
   router.post("/claims/:id/confirm", (req, res, next) => {
     try {
-      const claim = claimService.confirmClaim(req.params.id);
+      const claim = claimService.confirmClaim(req.params.id, req.body?.employee_id);
       return res.json({ claim });
     } catch (err) {
       if (err instanceof ClaimError) {
@@ -18,7 +18,7 @@ export function createClaimsRouter({ claimService }) {
 
   router.post("/claims/:id/cancel", (req, res, next) => {
     try {
-      const claim = claimService.cancelClaim(req.params.id);
+      const claim = claimService.cancelClaim(req.params.id, req.body?.employee_id);
       return res.json({ claim });
     } catch (err) {
       if (err instanceof ClaimError) {

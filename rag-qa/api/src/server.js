@@ -1,10 +1,13 @@
 import { createApp } from "./app.js";
-import { OfflineLlmProvider } from "./providers/offlineProvider.js";
+import { createLlmProvider } from "./providers/index.js";
 
 const PORT = Number(process.env.PORT) || 3001;
-const llmProvider = new OfflineLlmProvider();
+const llmProvider = createLlmProvider();
 const app = createApp({ llmProvider });
 
 app.listen(PORT, () => {
-  console.log(`HR Policy Assistant API listening on http://localhost:${PORT} (offline=${llmProvider.isOffline})`);
+  // Never log ANTHROPIC_API_KEY; only log provider name and offline status.
+  console.log(
+    `HR Policy Assistant API listening on http://localhost:${PORT} (provider=${llmProvider.name}, offline=${llmProvider.isOffline})`
+  );
 });

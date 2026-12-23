@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { ClaimError, createClaimService } from "../src/services/claimService.js";
+import {
+  ALLOWED_CLAIM_CATEGORIES,
+  ClaimError,
+  createClaimService,
+  MAX_CLAIM_AMOUNT
+} from "../src/services/claimService.js";
 import { createLeaveService } from "../src/services/leaveService.js";
 import { createRagClient } from "../src/services/ragClient.js";
 import { createToolRunner } from "../src/services/toolRunner.js";
@@ -39,7 +44,7 @@ describe("Tools", () => {
     });
   });
 
-  it("get_leave_balance reads synthetic employees.json", async () => {
+  it("get_leave_balance reads synthetic employees.json", () => {
     const leaveService = createLeaveService();
     const balance = leaveService.getLeaveBalance("emp-001");
     expect(balance).toMatchObject({
@@ -65,14 +70,66 @@ describe("Tools", () => {
     expect(claim.status).toBe("draft");
     expect(claim.submitted_at).toBeNull();
     expect(claim.claim_id).toMatch(/^clm-/);
+  });
+
+  it("validates claim amount bounds and allowed categories", () => {
+    const claimService = createClaimService();
 
     expect(() =>
       claimService.draftClaim({
         employee_id: "emp-001",
-        amount: -10,
+        amount: 0,
         category: "travel",
-        description: "Invalid"
+        description: "Zero amount"
       })
     ).toThrow(ClaimError);
+
+    expect(() =>
+      claimService.draftClaim({
+        employee_id: "emp-001",
+        amount: MAX_CLAIM_AMOUNT + 1,
+        category: "travel",
+        description: "Too large"
+      })
+    ).toThrow(ClaimError);
+
+    expect(() =>
+      claimService.draftClaim({
+        employee_id: "emp-001",
+        amount: 1200,
+        category: "crypto",
+        description: "Invalid category"
+      })
+    ).toThrow(`category must be one of: ${ALLOWED_CLAIM_CATEGORIES.join(", ")}`);
+  });
+
+  it("confirmClaim checks ownership, is idempotent, and errors clearly when missing", () => {
+    const claimService = createClaimService();
+    const draft = claimService.draftClaim({
+      employee_id: "emp-001",
+      amount: 1500,
+      category: "meals",
+      description: "Client lunch"
+    });
+
+    // Wrong employee cannot confirm
+    expect(() => claimService.confirmClaim(draft.claim_id, "emp-002")).toThrow(
+      /does not belong to employee/
+    );
+
+    // Missing claim throws 404
+    expect(() => claimService.confirmClaim("clm-missing", "emp-001")).toThrow(
+      /Claim 'clm-missing' not found/
+    );
+
+    // First confirm submits
+    const first = claimService.confirmClaim(draft.claim_id, "emp-001");
+    expect(first.status).toBe("submitted");
+    expect(first.submitted_at).toBeTruthy();
+
+    // Second confirm is idempotent (same submitted_at, no error)
+    const second = claimService.confirmClaim(draft.claim_id, "emp-001");
+    expect(second.status).toBe("submitted");
+    expect(second.submitted_at).toBe(first.submitted_at);
   });
 });

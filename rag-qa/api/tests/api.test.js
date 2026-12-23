@@ -63,7 +63,7 @@ describe("Express API", () => {
     expect(badHistory.body.error).toContain("history");
   });
 
-  it("enforces confirm-before-submit rule for expense claims", async () => {
+  it("enforces confirm-before-submit, ownership, and idempotency for expense claims", async () => {
     const { app, claimService } = makeTestApp();
 
     // 1. Chat drafts a claim, never submits it.
@@ -76,18 +76,32 @@ describe("Express API", () => {
     expect(claim.status).toBe("draft");
     expect(claimService.getClaim(claim.claim_id).status).toBe("draft");
 
-    // 2. Confirming via POST /claims/:id/confirm submits the claim.
-    const confirmRes = await request(app).post(`/claims/${claim.claim_id}/confirm`);
+    // 2. Another employee cannot confirm emp-002's claim.
+    const wrongOwner = await request(app)
+      .post(`/claims/${claim.claim_id}/confirm`)
+      .send({ employee_id: "emp-001" });
+    expect(wrongOwner.status).toBe(403);
+
+    // 3. Confirming via POST /claims/:id/confirm submits the claim.
+    const confirmRes = await request(app)
+      .post(`/claims/${claim.claim_id}/confirm`)
+      .send({ employee_id: "emp-002" });
     expect(confirmRes.status).toBe(200);
     expect(confirmRes.body.claim.status).toBe("submitted");
     expect(confirmRes.body.claim.submitted_at).toBeTruthy();
 
-    // 3. Re-confirming an already submitted claim is rejected.
-    const secondConfirm = await request(app).post(`/claims/${claim.claim_id}/confirm`);
-    expect(secondConfirm.status).toBe(400);
+    // 4. Confirming twice is idempotent (returns 200 with same submitted_at).
+    const secondConfirm = await request(app)
+      .post(`/claims/${claim.claim_id}/confirm`)
+      .send({ employee_id: "emp-002" });
+    expect(secondConfirm.status).toBe(200);
+    expect(secondConfirm.body.claim.submitted_at).toBe(confirmRes.body.claim.submitted_at);
 
-    // 4. Confirming an unknown claim returns 404.
-    const notFound = await request(app).post("/claims/clm-doesnotexist/confirm");
+    // 5. Confirming an unknown claim returns 404.
+    const notFound = await request(app)
+      .post("/claims/clm-doesnotexist/confirm")
+      .send({ employee_id: "emp-002" });
     expect(notFound.status).toBe(404);
+    expect(notFound.body.error).toContain("not found");
   });
 });
