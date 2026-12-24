@@ -58,7 +58,11 @@ export function createApp({
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     const status = err.statusCode || 500;
-    res.status(status).json({ error: err.message || "Internal server error" });
+    const safeMessage =
+      status >= 500
+        ? "The AI model could not complete this request. Please try again."
+        : err.message || "Request failed.";
+    res.status(status).json({ error: safeMessage });
   });
 
   return app;

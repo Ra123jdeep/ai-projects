@@ -1,6 +1,7 @@
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
+import { GeminiLlmProvider } from "../src/providers/geminiProvider.js";
 import { OfflineLlmProvider } from "../src/providers/offlineProvider.js";
 import { MAX_MESSAGE_LENGTH } from "../src/routes/chat.js";
 import { createClaimService } from "../src/services/claimService.js";
@@ -167,6 +168,41 @@ describe("Express API", () => {
     expect(r1.status).toBe(200);
     expect(r2.status).toBe(429);
     expect(r2.body.error).toMatch(/daily model call cap/i);
+  });
+
+  it("never leaks raw provider errors in HTTP response body", async () => {
+    const rawErr = Object.assign(
+      new Error("INVALID_ARGUMENT: raw internal detail AIzaSecret12345"),
+      { status: 400 }
+    );
+    const provider = new GeminiLlmProvider({
+      model: "gemini-2.5-flash",
+      client: { models: { generateContent: vi.fn().mockRejectedValue(rawErr) } },
+      retryOptions: { logger: { error: vi.fn() } }
+    });
+
+    const app = createApp({
+      llmProvider: provider,
+      ragClient: {
+        async searchPolicies() {
+          return { answer: "I don't know.", sources: [] };
+        },
+        async checkHealth() {
+          return { ok: true };
+        }
+      }
+    });
+
+    const res = await request(app)
+      .post("/chat")
+      .send({ employee_id: "emp-001", message: "Hi" });
+
+    expect(res.status).toBe(502);
+    expect(res.body.error).toBe(
+      "The AI model could not complete this request. Please try again."
+    );
+    expect(JSON.stringify(res.body)).not.toContain("INVALID_ARGUMENT");
+    expect(JSON.stringify(res.body)).not.toContain("AIzaSecret12345");
   });
 
   it("enforces confirm-before-submit, ownership, and idempotency for expense claims", async () => {

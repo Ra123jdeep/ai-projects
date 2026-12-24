@@ -242,4 +242,91 @@ describe("LLM Provider selection, AnthropicLlmProvider & GeminiLlmProvider", () 
     expect(result.answer).toBe("Model is busy, try again.");
     expect(result.rate_limited).toBe(true);
   });
+
+  it("preserves thoughtSignature and parallel functionCall parts unchanged on next request", async () => {
+    const partWithSig1 = {
+      functionCall: { id: "fc-1", name: "get_leave_balance", args: { employee_id: "emp-002" } },
+      thoughtSignature: "sig-opaque-abc-123"
+    };
+    const partWithSig2 = {
+      functionCall: { id: "fc-2", name: "search_policies", args: { query: "annual leave" } },
+      thoughtSignature: "sig-opaque-xyz-456"
+    };
+
+    const capturedRequests = [];
+    const generateContent = vi.fn(async (req) => {
+      capturedRequests.push(structuredClone(req));
+      if (capturedRequests.length === 1) {
+        return {
+          text: "",
+          candidates: [{ content: { role: "model", parts: [partWithSig1, partWithSig2] } }]
+        };
+      }
+      return {
+        text: "You have 16 days of annual leave (leave_policy.txt).",
+        candidates: [{ content: { role: "model", parts: [{ text: "You have 16 days of annual leave (leave_policy.txt)." }] } }]
+      };
+    });
+
+    const provider = new GeminiLlmProvider({
+      model: "gemini-2.5-flash",
+      client: { models: { generateContent } }
+    });
+
+    const toolRunner = createToolRunner({
+      ragClient: {
+        async searchPolicies() {
+          return { answer: "24 days.", sources: [{ doc_id: "leave_policy.txt", chunk_id: 0, text: "24 days" }] };
+        }
+      },
+      leaveService: createLeaveService(),
+      claimService: createClaimService()
+    });
+    const agent = createAgentService({ llmProvider: provider, toolRunner });
+
+    const result = await agent.chat({
+      employee_id: "emp-001",
+      message: "Check my leave and annual leave policy"
+    });
+
+    expect(generateContent).toHaveBeenCalledTimes(2);
+    const secondContents = capturedRequests[1].contents;
+    // [0] user prompt, [1] model turn with original parts, [2] user turn with functionResponses
+    expect(secondContents[1]).toEqual({
+      role: "model",
+      parts: [partWithSig1, partWithSig2]
+    });
+    expect(secondContents[2].parts).toHaveLength(2);
+    expect(secondContents[2].parts[0].functionResponse.name).toBe("get_leave_balance");
+    expect(secondContents[2].parts[1].functionResponse.name).toBe("search_policies");
+    expect(result.answer).toContain("16 days");
+  });
+
+  it("does NOT retry 400 errors and strips API keys from server logs", async () => {
+    const err400 = Object.assign(
+      new Error("400 INVALID_ARGUMENT: bad request with key AIzaSecretKey99999"),
+      { status: 400 }
+    );
+    const generateContent = vi.fn().mockRejectedValue(err400);
+    const fakeLogger = { error: vi.fn() };
+
+    const provider = new GeminiLlmProvider({
+      model: "gemini-2.5-flash",
+      client: { models: { generateContent } },
+      retryOptions: { maxRetries: 3, baseDelayMs: 1, sleep: async () => {}, logger: fakeLogger }
+    });
+
+    await expect(
+      provider.generate({
+        system: "sys",
+        messages: [{ role: "user", content: "Hi" }],
+        tools: []
+      })
+    ).rejects.toThrow("The AI model could not complete this request. Please try again.");
+
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    expect(fakeLogger.error).toHaveBeenCalledTimes(1);
+    expect(fakeLogger.error.mock.calls[0][0]).not.toContain("AIzaSecretKey99999");
+    expect(fakeLogger.error.mock.calls[0][0]).toContain("[REDACTED]");
+  });
 });

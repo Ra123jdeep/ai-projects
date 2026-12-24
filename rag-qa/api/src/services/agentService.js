@@ -97,9 +97,10 @@ export function createAgentService({
           };
         }
 
-        // Record the assistant's tool request in message history.
+        // Record the assistant's tool request in message history, preserving rawContent (e.g. Gemini thoughtSignature).
         workingMessages.push({
           role: "assistant",
+          rawContent: response.rawAssistantContent || null,
           content: response.toolCalls.map((call) => ({
             type: "tool_use",
             id: call.id,

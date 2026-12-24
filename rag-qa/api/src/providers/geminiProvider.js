@@ -14,8 +14,9 @@ function safeJsonParse(str) {
 }
 
 /**
- * Converts our shared AGENT_TOOLS + Anthropic-style message list into
- * @google/genai functionDeclarations and contents.
+ * Converts our shared message list into @google/genai contents.
+ * When an assistant turn has rawContent (from response.candidates[0].content),
+ * its original parts (including thoughtSignature) are preserved verbatim.
  */
 function toGeminiContents(messages) {
   const toolNameById = new Map();
@@ -33,19 +34,30 @@ function toGeminiContents(messages) {
     if (!Array.isArray(msg.content)) continue;
 
     if (msg.role === "assistant") {
-      const parts = msg.content
-        .filter((b) => b.type === "tool_use")
-        .map((b) => {
+      for (const b of msg.content) {
+        if (b.type === "tool_use" && b.id) {
           toolNameById.set(b.id, b.name);
-          return {
+        }
+      }
+
+      if (msg.rawContent && Array.isArray(msg.rawContent.parts)) {
+        // Keep the model's exact original parts (including thoughtSignature) unchanged.
+        contents.push({
+          role: msg.rawContent.role || "model",
+          parts: msg.rawContent.parts
+        });
+      } else {
+        const parts = msg.content
+          .filter((b) => b.type === "tool_use")
+          .map((b) => ({
             functionCall: {
               name: b.name,
               args: b.input || {}
             }
-          };
-        });
-      if (parts.length > 0) {
-        contents.push({ role: "model", parts });
+          }));
+        if (parts.length > 0) {
+          contents.push({ role: "model", parts });
+        }
       }
     } else {
       const parts = msg.content
@@ -68,7 +80,7 @@ function toGeminiContents(messages) {
 
 /**
  * Real LLM provider backed by the official Google Gen AI SDK (@google/genai).
- * Uses GEMINI_API_KEY and LLM_MODEL. Retries 429/quota errors up to 3 times.
+ * Uses GEMINI_API_KEY and LLM_MODEL. Retries 429 and 5xx errors up to 3 times.
  */
 export class GeminiLlmProvider extends LlmProvider {
   constructor({
@@ -113,7 +125,15 @@ export class GeminiLlmProvider extends LlmProvider {
       this.retryOptions
     );
 
-    const functionCalls = Array.isArray(response?.functionCalls) ? response.functionCalls : [];
+    const rawAssistantContent = response?.candidates?.[0]?.content || null;
+
+    let functionCalls = Array.isArray(response?.functionCalls) ? response.functionCalls : [];
+    if (functionCalls.length === 0 && Array.isArray(rawAssistantContent?.parts)) {
+      functionCalls = rawAssistantContent.parts
+        .filter((p) => p.functionCall)
+        .map((p) => p.functionCall);
+    }
+
     const toolCalls = functionCalls.map((fc, idx) => ({
       id: fc.id || `gemini-call-${idx + 1}`,
       name: fc.name,
@@ -124,14 +144,16 @@ export class GeminiLlmProvider extends LlmProvider {
       return {
         stopReason: "tool_use",
         text: (response?.text || "").trim(),
-        toolCalls
+        toolCalls,
+        rawAssistantContent
       };
     }
 
     return {
       stopReason: "end_turn",
       text: (response?.text || "").trim(),
-      toolCalls: []
+      toolCalls: [],
+      rawAssistantContent
     };
   }
 }
