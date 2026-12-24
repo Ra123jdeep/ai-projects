@@ -7,7 +7,7 @@ A full-stack HR Policy Assistant built on top of `rag-qa`. Employees can ask HR 
 ## Architecture
 
 - **`rag-service/` (Python 3.12, FastAPI)**: Retrieval-Augmented Generation service (`GET /health`, `POST /ask`) using TF-IDF + FAISS over the synthetic HR docs.
-- **`api/` (Node.js 20, Express)**: Main backend running a max-5-step tool-calling agent loop (`search_policies`, `get_leave_balance`, `draft_expense_claim`), input validation, per-IP rate limiting, daily model-call cap, and claim confirmation/cancellation endpoints. Uses `@anthropic-ai/sdk` when `ANTHROPIC_API_KEY` is set, or an offline keyword router when no key is set.
+- **`api/` (Node.js 20, Express)**: Main backend running a max-5-step tool-calling agent loop (`search_policies`, `get_leave_balance`, `draft_expense_claim`), input validation, per-IP rate limiting, daily model-call cap, and claim confirmation/cancellation endpoints. Controlled by `LLM_PROVIDER` (`offline` | `anthropic` | `gemini`) and `LLM_MODEL` (defaults to `anthropic` if `ANTHROPIC_API_KEY` is set, otherwise the offline keyword router).
 - **`web/` (React + Vite)**: Plain-text chat UI with employee selector, cited sources, tool-call badges, offline/RAG-unavailable banners, and a server-backed claim confirmation card.
 
 ## Quick Start (Local)
@@ -52,14 +52,15 @@ docker compose up --build
 
 Start `rag-service` on port `8000`, then run from `api/`:
 - Offline mode (default — **keyword router baseline, NOT an LLM measurement**): `npm run eval:agent -- --offline`
-- Live mode (uses `ANTHROPIC_API_KEY` + `LLM_MODEL`): `npm run eval:agent -- --live`
+- Live mode (`LLM_PROVIDER=gemini` with `GEMINI_API_KEY`, or `LLM_PROVIDER=anthropic` with `ANTHROPIC_API_KEY`, plus `LLM_MODEL`): `npm run eval:agent -- --live`
+  - Free-tier limits apply on live runs. Set `EVAL_DELAY_MS=4000` (or higher) to space out requests, and use `npm run eval:agent -- --live --resume` to continue from partial results if a quota error occurs.
 
 Results are saved to `api/results/eval_<mode>_<date>.json`. Held-out cases can be placed in `api/tests/held_out.json` and `rag-service/data/held_out.jsonl`.
 
-| Mode | Cases | Tool Accuracy | Fact Accuracy | Hard Rule Violations | Unwanted Side Effects | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| Offline (`--offline`) | TODO | TODO | TODO | TODO | TODO | Keyword router baseline, NOT an LLM measurement |
-| Live (`--live`) | TODO | TODO | TODO | TODO | TODO | Run `npm run eval:agent -- --live` |
+| Mode | Provider / Model | Cases | Tool Accuracy | Fact Accuracy | Hard Rule Violations | Unwanted Side Effects | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Offline (`--offline`) | `offline-router` | TODO | TODO | TODO | TODO | TODO | Keyword router baseline, NOT an LLM measurement |
+| Live (`--live`) | TODO (e.g. `gemini-2.5-flash` or `claude-sonnet-4-20250514`) | TODO | TODO | TODO | TODO | TODO | Free-tier limits apply; run with `EVAL_DELAY_MS` |
 
 ## Limits
 

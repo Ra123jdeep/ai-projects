@@ -1,4 +1,5 @@
 import { AGENT_TOOLS } from "../providers/llmProvider.js";
+import { ModelBusyError } from "../providers/retry.js";
 import { createDailyCapTracker } from "./dailyCap.js";
 
 export const MAX_AGENT_STEPS = 5;
@@ -65,12 +66,27 @@ export function createAgentService({
 
       for (let step = 0; step < MAX_AGENT_STEPS; step += 1) {
         dailyCap.consume();
-        const response = await llmProvider.generate({
-          system: SYSTEM_PROMPT,
-          messages: workingMessages,
-          tools: AGENT_TOOLS,
-          context: { employee_id }
-        });
+        let response;
+        try {
+          response = await llmProvider.generate({
+            system: SYSTEM_PROMPT,
+            messages: workingMessages,
+            tools: AGENT_TOOLS,
+            context: { employee_id }
+          });
+        } catch (err) {
+          if (err instanceof ModelBusyError) {
+            logger.warn(`[agent] Model busy/quota exceeded for employee ${employee_id}`);
+            return {
+              answer: "Model is busy, try again.",
+              sources,
+              tool_calls: toolCallsMade,
+              offline: Boolean(llmProvider.isOffline),
+              rate_limited: true
+            };
+          }
+          throw err;
+        }
 
         if (response.stopReason !== "tool_use" || !response.toolCalls?.length) {
           return {

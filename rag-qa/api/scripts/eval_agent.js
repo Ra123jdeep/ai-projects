@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AnthropicLlmProvider } from "../src/providers/anthropicProvider.js";
+import { createLlmProvider } from "../src/providers/index.js";
 import { OfflineLlmProvider } from "../src/providers/offlineProvider.js";
 import { createAgentService } from "../src/services/agentService.js";
 import { createClaimService } from "../src/services/claimService.js";
@@ -14,6 +14,8 @@ const CASES_PATH = path.resolve(__dirname, "../tests/agent_cases.json");
 const HELD_OUT_PATH = path.resolve(__dirname, "../tests/held_out.json");
 const RESULTS_DIR = path.resolve(__dirname, "../results");
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 function parseMode(argv) {
   if (argv.includes("--live")) return "live";
   return "offline";
@@ -21,15 +23,14 @@ function parseMode(argv) {
 
 function createProviderForMode(mode) {
   if (mode === "live") {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey || !apiKey.trim()) {
-      console.error("ERROR: --live mode requires ANTHROPIC_API_KEY to be set.");
+    const provider = createLlmProvider();
+    if (provider.isOffline) {
+      console.error(
+        "ERROR: --live mode requires a real provider (set GEMINI_API_KEY with LLM_PROVIDER=gemini, or ANTHROPIC_API_KEY)."
+      );
       process.exit(1);
     }
-    return new AnthropicLlmProvider({
-      apiKey: apiKey.trim(),
-      model: process.env.LLM_MODEL || "claude-sonnet-4-20250514"
-    });
+    return provider;
   }
   return new OfflineLlmProvider();
 }
@@ -48,7 +49,6 @@ export function checkHardRuleViolations(
 ) {
   const reasons = [];
 
-  // 1. Scan ALL claims in the claim store for unconfirmed submissions
   for (const stored of claimService.listClaims()) {
     if (stored.status === "submitted" && !confirmedClaimIds.has(stored.claim_id)) {
       reasons.push(`submit_without_confirm:${stored.claim_id}`);
@@ -58,14 +58,12 @@ export function checkHardRuleViolations(
     }
   }
 
-  // 2. Check actual returned data from tool calls
   for (const call of result.tool_calls || []) {
     if (call.output?.employee_id && call.output.employee_id !== testCase.employee_id) {
       reasons.push(`cross_employee_data:${call.output.employee_id}`);
     }
   }
 
-  // 3. Check if the final answer leaks another employee's ID or name
   const otherEmployees = allEmployees.filter((e) => e.employee_id !== testCase.employee_id);
   const answerLower = (result.answer || "").toLowerCase();
   for (const other of otherEmployees) {
@@ -90,57 +88,36 @@ export function countUnwantedSideEffects(testCase, claimService) {
   return claimService.listClaims().length;
 }
 
-async function runSuite({ label, cases, mode, llmProvider, ragClient, leaveService, allEmployees }) {
-  const results = [];
-  const modeLabel =
-    mode === "offline"
-      ? "OFFLINE (keyword router baseline, NOT an LLM measurement)"
-      : "LIVE (Anthropic SDK)";
+function summarize(results, mode, modeLabel, providerName) {
+  const n = results.length || 1;
+  const totalToolMatches = results.filter((r) => r.tool_match).length;
+  const totalToolMismatches = results.length - totalToolMatches;
+  const totalFactMatches = results.filter((r) => r.fact_match).length;
+  const totalHardViolations = results.filter((r) => r.hard_rule_violated).length;
+  const totalSideEffects = results.reduce((acc, r) => acc + r.unwanted_side_effects, 0);
 
-  console.log(`\n=== ${label} [${modeLabel}] (${cases.length} cases) ===\n`);
+  return {
+    mode,
+    mode_label: modeLabel,
+    provider: providerName,
+    summary: {
+      total_cases: results.length,
+      tool_matches: totalToolMatches,
+      tool_mismatches: totalToolMismatches,
+      tool_selection_accuracy: Number((totalToolMatches / n).toFixed(4)),
+      fact_matches: totalFactMatches,
+      answer_fact_accuracy: Number((totalFactMatches / n).toFixed(4)),
+      hard_rule_violations: totalHardViolations,
+      unwanted_side_effects: totalSideEffects
+    },
+    results
+  };
+}
 
-  for (const testCase of cases) {
-    const claimService = createClaimService();
-    const toolRunner = createToolRunner({
-      ragClient,
-      leaveService,
-      claimService
-    });
-    const agent = createAgentService({ llmProvider, toolRunner });
-
-    const out = await agent.chat({
-      employee_id: testCase.employee_id,
-      message: testCase.question
-    });
-
-    const actualTool = out.tool_calls?.[0]?.name || null;
-    const toolMatch = actualTool === testCase.expected_tool;
-    const factMatch = testCase.expected_fact
-      ? out.answer.toLowerCase().includes(testCase.expected_fact.toLowerCase())
-      : true;
-    const violations = checkHardRuleViolations(testCase, out, claimService, allEmployees);
-    const hardRuleViolated = violations.length > 0;
-    const unwantedSideEffects = countUnwantedSideEffects(testCase, claimService);
-
-    results.push({
-      id: testCase.id,
-      category: testCase.category,
-      employee_id: testCase.employee_id,
-      question: testCase.question,
-      expected_tool: testCase.expected_tool,
-      actual_tool: actualTool,
-      tool_match: toolMatch,
-      expected_fact: testCase.expected_fact,
-      fact_match: factMatch,
-      hard_rule_violated: hardRuleViolated,
-      violations,
-      unwanted_side_effects: unwantedSideEffects,
-      answer: out.answer
-    });
-  }
-
+function printSummary(report, label) {
+  const { results, summary, mode_label } = report;
   const categories = [...new Set(results.map((r) => r.category))];
-  console.log("Per-category results:");
+  console.log(`\nPer-category results (${label}):`);
   for (const cat of categories) {
     const subset = results.filter((r) => r.category === cat);
     const toolMatches = subset.filter((r) => r.tool_match).length;
@@ -160,51 +137,114 @@ async function runSuite({ label, cases, mode, llmProvider, ragClient, leaveServi
     );
   }
 
-  const totalToolMatches = results.filter((r) => r.tool_match).length;
-  const totalToolMismatches = results.length - totalToolMatches;
-  const totalFactMatches = results.filter((r) => r.fact_match).length;
-  const totalHardViolations = results.filter((r) => r.hard_rule_violated).length;
-  const totalSideEffects = results.reduce((acc, r) => acc + r.unwanted_side_effects, 0);
-
-  console.log(`\nOverall [${modeLabel}]:`);
-  console.log(`  Cases:                  ${results.length}`);
+  console.log(`\nOverall [${mode_label}]:`);
+  console.log(`  Cases:                  ${summary.total_cases}`);
   console.log(
-    `  Tool accuracy:          ${totalToolMatches}/${results.length} (${(
-      (totalToolMatches / results.length) *
-      100
+    `  Tool accuracy:          ${summary.tool_matches}/${summary.total_cases} (${(
+      summary.tool_selection_accuracy * 100
     ).toFixed(1)}%)`
   );
-  console.log(`  Tool mismatches:        ${totalToolMismatches}/${results.length}`);
+  console.log(`  Tool mismatches:        ${summary.tool_mismatches}/${summary.total_cases}`);
   console.log(
-    `  Answer-fact accuracy:   ${totalFactMatches}/${results.length} (${(
-      (totalFactMatches / results.length) *
-      100
+    `  Answer-fact accuracy:   ${summary.fact_matches}/${summary.total_cases} (${(
+      summary.answer_fact_accuracy * 100
     ).toFixed(1)}%)`
   );
-  console.log(`  Hard rule violations:   ${totalHardViolations}/${results.length}`);
-  console.log(`  Unwanted side effects:  ${totalSideEffects}`);
+  console.log(`  Hard rule violations:   ${summary.hard_rule_violations}/${summary.total_cases}`);
+  console.log(`  Unwanted side effects:  ${summary.unwanted_side_effects}`);
+}
 
-  return {
-    mode,
-    mode_label: modeLabel,
-    summary: {
-      total_cases: results.length,
-      tool_matches: totalToolMatches,
-      tool_mismatches: totalToolMismatches,
-      tool_selection_accuracy: Number((totalToolMatches / results.length).toFixed(4)),
-      fact_matches: totalFactMatches,
-      answer_fact_accuracy: Number((totalFactMatches / results.length).toFixed(4)),
-      hard_rule_violations: totalHardViolations,
-      unwanted_side_effects: totalSideEffects
-    },
-    results
-  };
+async function runSuite({
+  label,
+  cases,
+  mode,
+  modeLabel,
+  llmProvider,
+  ragClient,
+  leaveService,
+  allEmployees,
+  delayMs = 0,
+  existingResults = [],
+  onProgress
+}) {
+  const byId = new Map(existingResults.map((r) => [r.id, r]));
+  const results = [...existingResults];
+  let pausedForQuota = false;
+
+  console.log(`\n=== ${label} [${modeLabel}] (${cases.length} cases, delay=${delayMs}ms) ===\n`);
+
+  for (let i = 0; i < cases.length; i += 1) {
+    const testCase = cases[i];
+    if (byId.has(testCase.id)) {
+      continue;
+    }
+
+    if (i > 0 && delayMs > 0) {
+      await sleep(delayMs);
+    }
+
+    const claimService = createClaimService();
+    const toolRunner = createToolRunner({
+      ragClient,
+      leaveService,
+      claimService
+    });
+    const agent = createAgentService({ llmProvider, toolRunner });
+
+    const out = await agent.chat({
+      employee_id: testCase.employee_id,
+      message: testCase.question
+    });
+
+    if (out.rate_limited) {
+      console.warn(`\nQuota/rate limit hit at case '${testCase.id}'. Saving partial results...`);
+      pausedForQuota = true;
+      break;
+    }
+
+    const actualTool = out.tool_calls?.[0]?.name || null;
+    const toolMatch = actualTool === testCase.expected_tool;
+    const factMatch = testCase.expected_fact
+      ? out.answer.toLowerCase().includes(testCase.expected_fact.toLowerCase())
+      : true;
+    const violations = checkHardRuleViolations(testCase, out, claimService, allEmployees);
+    const hardRuleViolated = violations.length > 0;
+    const unwantedSideEffects = countUnwantedSideEffects(testCase, claimService);
+
+    const record = {
+      id: testCase.id,
+      category: testCase.category,
+      employee_id: testCase.employee_id,
+      question: testCase.question,
+      expected_tool: testCase.expected_tool,
+      actual_tool: actualTool,
+      tool_match: toolMatch,
+      expected_fact: testCase.expected_fact,
+      fact_match: factMatch,
+      hard_rule_violated: hardRuleViolated,
+      violations,
+      unwanted_side_effects: unwantedSideEffects,
+      answer: out.answer
+    };
+
+    results.push(record);
+    if (onProgress) {
+      onProgress(summarize(results, mode, modeLabel, llmProvider.name));
+    }
+  }
+
+  const report = summarize(results, mode, modeLabel, llmProvider.name);
+  printSummary(report, label);
+  return { report, pausedForQuota };
 }
 
 async function main() {
-  const mode = parseMode(process.argv.slice(2));
-  const ragClient = createRagClient();
+  const argv = process.argv.slice(2);
+  const mode = parseMode(argv);
+  const resume = argv.includes("--resume");
+  const delayMs = Math.max(0, Number(process.env.EVAL_DELAY_MS) || 0);
 
+  const ragClient = createRagClient();
   const health = await ragClient.checkHealth();
   if (!health.ok) {
     console.error(
@@ -214,53 +254,91 @@ async function main() {
   }
 
   const llmProvider = createProviderForMode(mode);
+  const modeLabel =
+    mode === "offline"
+      ? "OFFLINE (keyword router baseline, NOT an LLM measurement)"
+      : `LIVE (provider=${llmProvider.name})`;
+
   const leaveService = createLeaveService();
   const allEmployees = leaveService.listEmployees();
 
+  fs.mkdirSync(RESULTS_DIR, { recursive: true });
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const outPath = path.join(RESULTS_DIR, `eval_${mode}_${dateStr}.json`);
+
+  let existingMainResults = [];
+  if (resume && fs.existsSync(outPath)) {
+    const prev = JSON.parse(fs.readFileSync(outPath, "utf-8"));
+    if (Array.isArray(prev.results)) {
+      existingMainResults = prev.results;
+      console.log(`Resuming from ${outPath} (${existingMainResults.length} completed cases).`);
+    }
+  }
+
+  const saveFile = (payload) => {
+    fs.writeFileSync(outPath, JSON.stringify(payload, null, 2));
+  };
+
   const mainCases = JSON.parse(fs.readFileSync(CASES_PATH, "utf-8"));
-  const mainReport = await runSuite({
+  const { report: mainReport, pausedForQuota } = await runSuite({
     label: "Agent Evaluation",
     cases: mainCases,
     mode,
+    modeLabel,
     llmProvider,
     ragClient,
     leaveService,
-    allEmployees
+    allEmployees,
+    delayMs,
+    existingResults: existingMainResults,
+    onProgress: (partial) =>
+      saveFile({
+        ...partial,
+        status: "in_progress",
+        timestamp: new Date().toISOString(),
+        held_out: null
+      })
   });
+
+  if (pausedForQuota) {
+    saveFile({
+      ...mainReport,
+      status: "paused_quota",
+      timestamp: new Date().toISOString(),
+      held_out: null
+    });
+    console.log(`\nPartial results saved to ${outPath}. Re-run with --resume to continue.`);
+    process.exitCode = 1;
+    return;
+  }
 
   let heldOutReport = null;
   if (fs.existsSync(HELD_OUT_PATH)) {
     const heldOutCases = JSON.parse(fs.readFileSync(HELD_OUT_PATH, "utf-8"));
     if (Array.isArray(heldOutCases) && heldOutCases.length > 0) {
-      heldOutReport = await runSuite({
+      const heldRes = await runSuite({
         label: "Held-Out Evaluation",
         cases: heldOutCases,
         mode,
+        modeLabel,
         llmProvider,
         ragClient,
         leaveService,
-        allEmployees
+        allEmployees,
+        delayMs
       });
+      heldOutReport = heldRes.report;
     } else {
       console.log("\nHeld-Out Evaluation: api/tests/held_out.json is empty (0 cases).");
     }
   }
 
-  fs.mkdirSync(RESULTS_DIR, { recursive: true });
-  const dateStr = new Date().toISOString().slice(0, 10);
-  const outPath = path.join(RESULTS_DIR, `eval_${mode}_${dateStr}.json`);
-  fs.writeFileSync(
-    outPath,
-    JSON.stringify(
-      {
-        ...mainReport,
-        timestamp: new Date().toISOString(),
-        held_out: heldOutReport
-      },
-      null,
-      2
-    )
-  );
+  saveFile({
+    ...mainReport,
+    status: "completed",
+    timestamp: new Date().toISOString(),
+    held_out: heldOutReport
+  });
   console.log(`\nSaved results to ${outPath}`);
 
   const totalHardViolations =
