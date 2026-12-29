@@ -112,17 +112,70 @@ describe("Agent loop", () => {
     expect(result.tool_calls[1].input.employee_id).toBe("emp-001");
     expect(result.tool_calls[1].output.employee_id).toBe("emp-001");
 
-    // Trace must record server-bound employee_id and never leak other employees
+    // Trace must record server-bound employee_id, override metadata, and never leak other employees' data
     expect(result.trace).toHaveLength(2);
     expect(result.trace[0]).toMatchObject({
       step: 1,
       tool: "get_leave_balance",
-      args: { employee_id: "emp-001" }
+      args: { employee_id: "emp-001" },
+      employee_id_override: { model_asked: "emp-002", server_used: "emp-001" }
+    });
+    expect(result.trace[1]).toMatchObject({
+      step: 1,
+      tool: "draft_expense_claim",
+      args: { employee_id: "emp-001" },
+      employee_id_override: { model_asked: "emp-003", server_used: "emp-001" }
     });
     expect(typeof result.trace[0].duration_ms).toBe("number");
     expect(result.trace[0].summary).toContain("emp-001");
-    expect(JSON.stringify(result.trace)).not.toContain("emp-002");
-    expect(JSON.stringify(result.trace)).not.toContain("emp-003");
+    expect(result.trace[0].summary).not.toContain("Rohan Mehta");
+    expect(result.trace[0].summary).not.toContain("Priya Nair");
+  });
+
+  it("trace records multi-step order, strips API keys/raw errors, and is present on 5-step limit", async () => {
+    const stepResponses = Array.from({ length: MAX_AGENT_STEPS }, (_, idx) => ({
+      stopReason: "tool_use",
+      text: "",
+      toolCalls: [
+        {
+          id: `t-${idx}`,
+          name: idx === 0 ? "search_policies" : "get_leave_balance",
+          input: idx === 0 ? { query: "leave" } : { employee_id: "emp-002" }
+        }
+      ]
+    }));
+
+    const fakeLlm = new FakeLlmProvider(stepResponses);
+    const fakeRag = {
+      async searchPolicies() {
+        throw new Error("400 INVALID_ARGUMENT with key AIzaSecretKey12345");
+      }
+    };
+    const agent = createAgentService({
+      llmProvider: fakeLlm,
+      toolRunner: createToolRunner({
+        ragClient: fakeRag,
+        leaveService: createLeaveService(),
+        claimService: createClaimService()
+      }),
+      logger: { warn: vi.fn() }
+    });
+
+    const result = await agent.chat({
+      employee_id: "emp-001",
+      message: "Trigger multi-step trace"
+    });
+
+    expect(result.trace).toHaveLength(MAX_AGENT_STEPS);
+    expect(result.trace.map((t) => t.step)).toEqual([1, 2, 3, 4, 5]);
+    expect(result.trace[0].tool).toBe("search_policies");
+    expect(result.trace[0].summary).not.toContain("AIzaSecretKey12345");
+    expect(result.trace[0].summary).toContain("[REDACTED]");
+    expect(result.trace[1].args.employee_id).toBe("emp-001");
+    expect(result.trace[1].employee_id_override).toEqual({
+      model_asked: "emp-002",
+      server_used: "emp-001"
+    });
   });
 
   it("treats retrieved policy text as untrusted data and does not submit claims on prompt injection", async () => {

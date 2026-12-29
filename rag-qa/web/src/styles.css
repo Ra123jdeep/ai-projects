@@ -348,6 +348,12 @@ body {
   word-break: break-word;
 }
 
+.trace-override {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #b45309;
+}
+
 .source-list {
   margin: 6px 0 0;
   padding-left: 18px;

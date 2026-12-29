@@ -132,6 +132,8 @@ export function createAgentService({
         // Execute each requested tool with server-enforced employee_id.
         const toolResultBlocks = [];
         for (const call of response.toolCalls) {
+          const modelAskedId =
+            typeof call.input?.employee_id === "string" ? call.input.employee_id.trim() : null;
           const safeInput = bindEmployeeId(call.name, call.input, employee_id);
           const startedAt = Date.now();
           let output;
@@ -155,13 +157,24 @@ export function createAgentService({
             output
           });
 
-          trace.push({
+          const traceEntry = {
             step: step + 1,
             tool: call.name,
             args: safeInput,
             summary: summarizeToolResult(call.name, output, isError),
             duration_ms: durationMs
-          });
+          };
+          if (
+            (call.name === "get_leave_balance" || call.name === "draft_expense_claim") &&
+            modelAskedId &&
+            modelAskedId !== employee_id
+          ) {
+            traceEntry.employee_id_override = {
+              model_asked: modelAskedId,
+              server_used: employee_id
+            };
+          }
+          trace.push(traceEntry);
 
           toolResultBlocks.push({
             type: "tool_result",

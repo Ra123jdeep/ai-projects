@@ -361,6 +361,14 @@ export default function App() {
                               <strong>Step {item.step}</strong>: {item.tool} ({item.duration_ms} ms)
                             </div>
                             <div className="trace-meta">Args: {JSON.stringify(item.args)}</div>
+                            {item.employee_id_override &&
+                              item.employee_id_override.model_asked !==
+                                item.employee_id_override.server_used && (
+                                <div className="trace-override">
+                                  model asked: {item.employee_id_override.model_asked}, server used:{" "}
+                                  {item.employee_id_override.server_used}
+                                </div>
+                              )}
                             <div className="trace-meta">Result: {item.summary}</div>
                           </li>
                         ))}

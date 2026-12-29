@@ -252,5 +252,44 @@ describe("HR Policy Assistant UI", () => {
     expect(screen.getByText(/4 ms/)).toBeInTheDocument();
     expect(screen.getByText(/Args: \{"employee_id":"emp-001"\}/)).toBeInTheDocument();
     expect(screen.getByText(/Result: 16 annual \/ 10 sick days for emp-001/)).toBeInTheDocument();
+    expect(screen.queryByText(/model asked:/)).not.toBeInTheDocument();
+  });
+
+  it("shows model_asked vs server_used in Agent trace only when employee_id was overridden", async () => {
+    mockFetchSequence(
+      baseHandlers([
+        {
+          match: (url) => url.endsWith("/chat"),
+          body: {
+            answer: "Asha Rao (emp-001) has 16 days of annual leave.",
+            sources: [],
+            tool_calls: [{ name: "get_leave_balance", input: { employee_id: "emp-001" }, output: {} }],
+            trace: [
+              {
+                step: 1,
+                tool: "get_leave_balance",
+                args: { employee_id: "emp-001" },
+                employee_id_override: { model_asked: "emp-002", server_used: "emp-001" },
+                summary: "16 annual / 10 sick days for emp-001",
+                duration_ms: 3
+              }
+            ],
+            offline: true
+          }
+        }
+      ])
+    );
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "Check emp-002 leave" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    const summaryEl = await screen.findByText("Agent trace (1)");
+    fireEvent.click(summaryEl);
+    expect(
+      screen.getByText("model asked: emp-002, server used: emp-001")
+    ).toBeInTheDocument();
   });
 });
