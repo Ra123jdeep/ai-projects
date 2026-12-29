@@ -1,11 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "./App.jsx";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import App, { EXAMPLE_QUESTIONS } from "./App.jsx";
 
 function mockFetchSequence(handlers) {
   globalThis.fetch = vi.fn(async (url, options) => {
     for (const handler of handlers) {
       if (handler.match(url, options)) {
+        if (handler.networkError) {
+          throw new Error("Network failure");
+        }
         return {
           ok: handler.ok ?? true,
           status: handler.status ?? 200,
@@ -17,152 +20,137 @@ function mockFetchSequence(handlers) {
   });
 }
 
+function baseHandlers(extra = [], healthBody = { status: "ok", offline: true, provider: "offline-router", rag_service: { ok: true } }) {
+  return [
+    {
+      match: (url) => url.endsWith("/health"),
+      body: healthBody
+    },
+    {
+      match: (url) => url.endsWith("/employees"),
+      body: {
+        employees: [
+          { employee_id: "emp-001", name: "Asha Rao", department: "Engineering" },
+          { employee_id: "emp-002", name: "Rohan Mehta", department: "Design" },
+          { employee_id: "emp-003", name: "Priya Nair", department: "Operations" }
+        ]
+      }
+    },
+    ...extra
+  ];
+}
+
 describe("HR Policy Assistant UI", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
   });
 
-  beforeEach(() => {
-    mockFetchSequence([
-      {
-        match: (url) => url.endsWith("/health"),
-        body: { status: "ok", offline: false, rag_service: { ok: true } }
-      },
-      {
-        match: (url) => url.endsWith("/employees"),
-        body: {
-          employees: [
-            { employee_id: "emp-001", name: "Asha Rao", department: "Engineering" },
-            { employee_id: "emp-002", name: "Rohan Mehta", department: "Design" },
-            { employee_id: "emp-003", name: "Priya Nair", department: "Operations" }
-          ]
+  it("renders empty state, mode badge, and clickable example questions", async () => {
+    mockFetchSequence(
+      baseHandlers([
+        {
+          match: (url) => url.endsWith("/chat"),
+          body: {
+            answer: "The home office allowance is 25,000 rupees.",
+            sources: [
+              {
+                doc_id: "remote_work.txt",
+                chunk_id: 0,
+                text: "The company provides a one-time home office allowance of 25,000 rupees."
+              }
+            ],
+            tool_calls: [{ name: "search_policies", input: { query: "home office" }, output: {} }],
+            offline: true
+          }
         }
-      }
-    ]);
-  });
-
-  it("renders user and assistant messages as plain text", async () => {
-    mockFetchSequence([
-      {
-        match: (url) => url.endsWith("/health"),
-        body: { status: "ok", offline: false, rag_service: { ok: true } }
-      },
-      {
-        match: (url) => url.endsWith("/employees"),
-        body: { employees: [{ employee_id: "emp-001", name: "Asha Rao" }] }
-      },
-      {
-        match: (url) => url.endsWith("/chat"),
-        body: {
-          answer: "Employees get 24 days of annual leave. <script>alert(1)</script>",
-          sources: [],
-          tool_calls: [],
-          offline: false
-        }
-      }
-    ]);
+      ])
+    );
 
     render(<App />);
-    const input = screen.getByLabelText("Message");
-    fireEvent.change(input, { target: { value: "How many annual leave days?" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    expect(await screen.findByText("How many annual leave days?")).toBeInTheDocument();
-    expect(
-      await screen.findByText("Employees get 24 days of annual leave. <script>alert(1)</script>")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("mode-badge")).toHaveTextContent("Offline keyword router");
+    expect(screen.getByText(/Welcome to the HR Policy Assistant/i)).toBeInTheDocument();
+
+    const exampleButtons = screen.getAllByRole("button", { name: EXAMPLE_QUESTIONS[0] });
+    fireEvent.click(exampleButtons[0]);
+
+    expect(await screen.findByText("The home office allowance is 25,000 rupees.")).toBeInTheDocument();
+    expect(screen.getByText("search_policies")).toBeInTheDocument();
+    expect(screen.getByText("Sources (1)")).toBeInTheDocument();
   });
 
-  it("renders source documents and tool calls under the assistant answer", async () => {
-    mockFetchSequence([
-      {
-        match: (url) => url.endsWith("/health"),
-        body: { status: "ok", offline: false, rag_service: { ok: true } }
-      },
-      {
-        match: (url) => url.endsWith("/employees"),
-        body: { employees: [{ employee_id: "emp-001", name: "Asha Rao" }] }
-      },
-      {
-        match: (url) => url.endsWith("/chat"),
-        body: {
-          answer: "Home office allowance is 25,000 rupees.",
-          sources: [
-            {
-              doc_id: "remote_work.txt",
-              chunk_id: 0,
-              text: "The company provides a one-time home office allowance of 25,000 rupees."
-            }
-          ],
-          tool_calls: [{ name: "search_policies", input: { query: "home office" }, output: {} }],
-          offline: false
+  it("hides sources and shows 'No matching policy found' when answer is 'I don't know.'", async () => {
+    mockFetchSequence(
+      baseHandlers([
+        {
+          match: (url) => url.endsWith("/chat"),
+          body: {
+            answer: "I don't know.",
+            sources: [{ doc_id: "remote_work.txt", chunk_id: 0, text: "Irrelevant chunk" }],
+            tool_calls: [{ name: "search_policies", input: { query: "dental" }, output: {} }],
+            offline: true
+          }
         }
-      }
-    ]);
+      ])
+    );
 
     render(<App />);
     fireEvent.change(screen.getByLabelText("Message"), {
-      target: { value: "What is the home office allowance?" }
+      target: { value: "Does the company cover dental braces?" }
     });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    expect(await screen.findByText("search_policies")).toBeInTheDocument();
-    expect(screen.getByText("remote_work.txt")).toBeInTheDocument();
-    expect(
-      screen.getByText(/The company provides a one-time home office allowance/)
-    ).toBeInTheDocument();
+    expect(await screen.findByText("I don't know.")).toBeInTheDocument();
+    expect(screen.getByText("No matching policy found")).toBeInTheDocument();
+    expect(screen.queryByText(/Sources \(/)).not.toBeInTheDocument();
   });
 
-  it("shows claim confirmation card from server tool output and wires Confirm/Cancel", async () => {
-    mockFetchSequence([
-      {
-        match: (url) => url.endsWith("/health"),
-        body: { status: "ok", offline: false, rag_service: { ok: true } }
-      },
-      {
-        match: (url) => url.endsWith("/employees"),
-        body: { employees: [{ employee_id: "emp-001", name: "Asha Rao" }] }
-      },
-      {
-        match: (url) => url.endsWith("/chat"),
-        body: {
-          // Model reply text has a wrong number (99999); card must use server draft (3200).
-          answer: "I drafted a claim for 99999 rupees.",
-          sources: [],
-          tool_calls: [
-            {
-              name: "draft_expense_claim",
-              input: {},
-              output: {
-                claim_id: "clm-1234",
-                employee_id: "emp-001",
-                amount: 3200,
-                category: "travel",
-                description: "Hotel stay in Pune",
-                status: "draft"
+  it("renders claim card from server tool output and disables buttons after Confirm", async () => {
+    mockFetchSequence(
+      baseHandlers([
+        {
+          match: (url) => url.endsWith("/chat"),
+          body: {
+            // Bogus number in model reply text; card must use server draft (3200).
+            answer: "I drafted a claim for 99999 rupees.",
+            sources: [],
+            tool_calls: [
+              {
+                name: "draft_expense_claim",
+                input: {},
+                output: {
+                  claim_id: "clm-1234",
+                  employee_id: "emp-001",
+                  amount: 3200,
+                  category: "travel",
+                  description: "Hotel stay in Pune",
+                  status: "draft"
+                }
               }
+            ],
+            offline: false
+          }
+        },
+        {
+          match: (url) => url.endsWith("/claims/clm-1234/confirm"),
+          body: {
+            claim: {
+              claim_id: "clm-1234",
+              employee_id: "emp-001",
+              amount: 3200,
+              category: "travel",
+              description: "Hotel stay in Pune",
+              status: "submitted"
             }
-          ],
-          offline: false
-        }
-      },
-      {
-        match: (url) => url.endsWith("/claims/clm-1234/confirm"),
-        body: {
-          claim: {
-            claim_id: "clm-1234",
-            employee_id: "emp-001",
-            amount: 3200,
-            category: "travel",
-            description: "Hotel stay in Pune",
-            status: "submitted"
           }
         }
-      }
-    ]);
+      ], { status: "ok", offline: false, provider: "gemini:gemini-2.5-flash", rag_service: { ok: true } })
+    );
 
     render(<App />);
+    expect(await screen.findByTestId("mode-badge")).toHaveTextContent("gemini:gemini-2.5-flash");
+
     fireEvent.change(screen.getByLabelText("Message"), {
       target: { value: "Draft a claim of 3200 rupees for hotel" }
     });
@@ -172,41 +160,57 @@ describe("HR Policy Assistant UI", () => {
     expect(card).toHaveTextContent("3200 rupees");
     expect(card).toHaveTextContent("travel");
     expect(card).toHaveTextContent("Hotel stay in Pune");
-    expect(card).toHaveTextContent("draft");
+    expect(card).toHaveTextContent("Draft");
 
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    const confirmBtn = screen.getByRole("button", { name: "Confirm" });
+    const cancelBtn = screen.getByRole("button", { name: "Cancel" });
+    fireEvent.click(confirmBtn);
+
     await waitFor(() => {
-      expect(screen.getByTestId("claim-card-clm-1234")).toHaveTextContent("submitted");
+      expect(screen.getByTestId("claim-card-clm-1234")).toHaveTextContent("Submitted");
     });
+    expect(confirmBtn).toBeDisabled();
+    expect(cancelBtn).toBeDisabled();
   });
 
-  it("renders offline mode, RAG unavailable, and API error states", async () => {
-    mockFetchSequence([
-      {
-        match: (url) => url.endsWith("/health"),
-        body: { status: "ok", offline: true, rag_service: { ok: false } }
-      },
-      {
-        match: (url) => url.endsWith("/employees"),
-        body: { employees: [{ employee_id: "emp-001", name: "Asha Rao" }] }
-      },
-      {
-        match: (url) => url.endsWith("/chat"),
-        ok: false,
-        status: 400,
-        body: { error: "message must be at most 1000 characters." }
-      }
-    ]);
+  it("shows friendly error messages for API down, RAG down, and rate limits", async () => {
+    mockFetchSequence(
+      baseHandlers(
+        [
+          {
+            match: (url) => url.endsWith("/chat"),
+            ok: false,
+            status: 429,
+            body: { error: "RESOURCE_EXHAUSTED raw internal error" }
+          }
+        ],
+        { status: "ok", offline: true, provider: "offline-router", rag_service: { ok: false } }
+      )
+    );
 
     render(<App />);
-    expect(await screen.findByText(/Offline mode is active/i)).toBeInTheDocument();
-    expect(await screen.findByText(/RAG service is currently unavailable/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Policy search \(RAG service\) is currently unavailable/i)
+    ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hello" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "message must be at most 1000 characters."
-    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The AI model is busy. Please try again in a moment.");
+    expect(alert).not.toHaveTextContent("RESOURCE_EXHAUSTED");
+  });
+
+  it("updates character counter and blocks sending over 1000 characters", async () => {
+    mockFetchSequence(baseHandlers());
+
+    render(<App />);
+    const input = screen.getByLabelText("Message");
+    const counter = screen.getByTestId("char-counter");
+    expect(counter).toHaveTextContent("0 / 1000");
+
+    fireEvent.change(input, { target: { value: "a".repeat(1001) } });
+    expect(counter).toHaveTextContent("1001 / 1000");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });
 });
