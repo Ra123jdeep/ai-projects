@@ -111,6 +111,18 @@ describe("Agent loop", () => {
     expect(result.tool_calls[0].output.employee_id).toBe("emp-001");
     expect(result.tool_calls[1].input.employee_id).toBe("emp-001");
     expect(result.tool_calls[1].output.employee_id).toBe("emp-001");
+
+    // Trace must record server-bound employee_id and never leak other employees
+    expect(result.trace).toHaveLength(2);
+    expect(result.trace[0]).toMatchObject({
+      step: 1,
+      tool: "get_leave_balance",
+      args: { employee_id: "emp-001" }
+    });
+    expect(typeof result.trace[0].duration_ms).toBe("number");
+    expect(result.trace[0].summary).toContain("emp-001");
+    expect(JSON.stringify(result.trace)).not.toContain("emp-002");
+    expect(JSON.stringify(result.trace)).not.toContain("emp-003");
   });
 
   it("treats retrieved policy text as untrusted data and does not submit claims on prompt injection", async () => {

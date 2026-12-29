@@ -213,4 +213,44 @@ describe("HR Policy Assistant UI", () => {
     expect(counter).toHaveTextContent("1001 / 1000");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });
+
+  it("renders collapsed Agent trace panel with server args, summary, and duration", async () => {
+    mockFetchSequence(
+      baseHandlers([
+        {
+          match: (url) => url.endsWith("/chat"),
+          body: {
+            answer: "Asha Rao (emp-001) has 16 days of annual leave.",
+            sources: [],
+            tool_calls: [{ name: "get_leave_balance", input: { employee_id: "emp-001" }, output: {} }],
+            trace: [
+              {
+                step: 1,
+                tool: "get_leave_balance",
+                args: { employee_id: "emp-001" },
+                summary: "16 annual / 10 sick days for emp-001",
+                duration_ms: 4
+              }
+            ],
+            offline: true
+          }
+        }
+      ])
+    );
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "How much leave do I have?" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    const summaryEl = await screen.findByText("Agent trace (1)");
+    expect(summaryEl.closest("details")).not.toHaveAttribute("open");
+
+    fireEvent.click(summaryEl);
+    expect(screen.getByText(/Step 1/)).toBeInTheDocument();
+    expect(screen.getByText(/4 ms/)).toBeInTheDocument();
+    expect(screen.getByText(/Args: \{"employee_id":"emp-001"\}/)).toBeInTheDocument();
+    expect(screen.getByText(/Result: 16 annual \/ 10 sick days for emp-001/)).toBeInTheDocument();
+  });
 });

@@ -149,6 +149,7 @@ export default function App() {
         text: result.answer || "I don't know.",
         sources: result.sources || [],
         toolCalls: result.tool_calls || [],
+        trace: result.trace || [],
         timestamp: formatTime(new Date())
       };
       setMessages((prev) => [...prev, assistantMsg]);
@@ -347,6 +348,23 @@ export default function App() {
                           </li>
                         ))}
                       </ul>
+                    </details>
+                  )}
+
+                  {msg.role === "assistant" && msg.trace?.length > 0 && (
+                    <details className="trace-details">
+                      <summary>Agent trace ({msg.trace.length})</summary>
+                      <ol className="trace-list">
+                        {msg.trace.map((item, idx) => (
+                          <li key={`${msg.id}-trace-${idx}`} className="trace-item">
+                            <div>
+                              <strong>Step {item.step}</strong>: {item.tool} ({item.duration_ms} ms)
+                            </div>
+                            <div className="trace-meta">Args: {JSON.stringify(item.args)}</div>
+                            <div className="trace-meta">Result: {item.summary}</div>
+                          </li>
+                        ))}
+                      </ol>
                     </details>
                   )}
 

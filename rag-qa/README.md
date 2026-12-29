@@ -1,5 +1,8 @@
 # HR Policy Assistant
 
+![CI](https://github.com/<OWNER>/<REPO>/actions/workflows/ci.yml/badge.svg)
+*(Replace `<OWNER>/<REPO>` with your GitHub repository path after pushing.)*
+
 A full-stack HR Policy Assistant built on top of `rag-qa`. Employees can ask HR policy questions (answered with cited sources), check their leave balance, and draft expense claims that require an explicit confirmation click before submission.
 
 > **Synthetic Data Notice:** All 6 HR policy documents in `rag-service/data/docs/` (`leave_policy.txt`, `remote_work.txt`, `travel_expenses.txt`, `performance_reviews.txt`, `onboarding.txt`, `code_of_conduct.txt`) and the 3 employee records in `api/data/employees.json` are **100% synthetic** and contain no real company or personal data.

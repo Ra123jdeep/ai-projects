@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python-rag-service:
+    name: Python RAG Service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rag-qa/rag-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies (without sentence-transformers)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run pytest
+        run: pytest -v
+
+  node-api-and-web:
+    name: Node API & React Web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install and test API
+        working-directory: rag-qa/api
+        run: |
+          npm ci
+          npm test
+      - name: Install, test, and build Web
+        working-directory: rag-qa/web
+        run: |
+          npm ci
+          npm test
+          npm run build

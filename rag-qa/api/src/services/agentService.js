@@ -1,5 +1,5 @@
 import { AGENT_TOOLS } from "../providers/llmProvider.js";
-import { ModelBusyError } from "../providers/retry.js";
+import { ModelBusyError, sanitizeErrorForLog } from "../providers/retry.js";
 import { createDailyCapTracker } from "./dailyCap.js";
 
 export const MAX_AGENT_STEPS = 5;
@@ -39,6 +39,23 @@ function bindEmployeeId(toolName, rawInput, employeeId) {
   return safeInput;
 }
 
+function summarizeToolResult(toolName, output, isError) {
+  if (isError || output?.error) {
+    return `Error: ${sanitizeErrorForLog(output?.error || "Tool failed")}`.slice(0, 140);
+  }
+  if (toolName === "search_policies") {
+    const count = Array.isArray(output?.sources) ? output.sources.length : 0;
+    return `Returned ${count} policy chunk(s)`;
+  }
+  if (toolName === "get_leave_balance") {
+    return `${output.annual_leave_days} annual / ${output.sick_leave_days} sick days for ${output.employee_id}`;
+  }
+  if (toolName === "draft_expense_claim") {
+    return `Drafted ${output.claim_id} (${output.amount} rupees, ${output.category}, status=${output.status})`;
+  }
+  return "Completed";
+}
+
 /**
  * Runs the tool-calling agent loop (up to MAX_AGENT_STEPS = 5 iterations).
  */
@@ -63,6 +80,7 @@ export function createAgentService({
 
       const sources = [];
       const toolCallsMade = [];
+      const trace = [];
 
       for (let step = 0; step < MAX_AGENT_STEPS; step += 1) {
         dailyCap.consume();
@@ -81,6 +99,7 @@ export function createAgentService({
               answer: "Model is busy, try again.",
               sources,
               tool_calls: toolCallsMade,
+              trace,
               offline: Boolean(llmProvider.isOffline),
               rate_limited: true
             };
@@ -93,6 +112,7 @@ export function createAgentService({
             answer: response.text || "I don't know.",
             sources,
             tool_calls: toolCallsMade,
+            trace,
             offline: Boolean(llmProvider.isOffline)
           };
         }
@@ -113,6 +133,7 @@ export function createAgentService({
         const toolResultBlocks = [];
         for (const call of response.toolCalls) {
           const safeInput = bindEmployeeId(call.name, call.input, employee_id);
+          const startedAt = Date.now();
           let output;
           let isError = false;
 
@@ -126,10 +147,20 @@ export function createAgentService({
             output = { error: err.message };
           }
 
+          const durationMs = Math.max(0, Date.now() - startedAt);
+
           toolCallsMade.push({
             name: call.name,
             input: safeInput,
             output
+          });
+
+          trace.push({
+            step: step + 1,
+            tool: call.name,
+            args: safeInput,
+            summary: summarizeToolResult(call.name, output, isError),
+            duration_ms: durationMs
           });
 
           toolResultBlocks.push({
@@ -155,6 +186,7 @@ export function createAgentService({
           "I reached the maximum number of steps while processing your request. Please try rephrasing your question.",
         sources,
         tool_calls: toolCallsMade,
+        trace,
         offline: Boolean(llmProvider.isOffline)
       };
     }

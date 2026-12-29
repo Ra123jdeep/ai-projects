@@ -320,6 +320,34 @@ body {
   color: var(--accent);
 }
 
+.trace-details {
+  margin-top: 8px;
+  font-size: 0.82rem;
+}
+
+.trace-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.trace-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: #334155;
+}
+
+.trace-item {
+  margin-bottom: 6px;
+}
+
+.trace-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+  color: var(--muted);
+  word-break: break-word;
+}
+
 .source-list {
   margin: 6px 0 0;
   padding-left: 18px;
