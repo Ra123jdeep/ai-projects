@@ -1,6 +1,12 @@
 import { Router } from "express";
 
-export function createAdminRouter({ requireAuth, requireRole, leaveService, claimService }) {
+export function createAdminRouter({
+  requireAuth,
+  requireRole,
+  leaveService,
+  claimService,
+  analyticsStore
+}) {
   const router = Router();
 
   router.get("/admin/summary", requireAuth, requireRole("hr_admin"), (req, res) => {
@@ -18,6 +24,15 @@ export function createAdminRouter({ requireAuth, requireRole, leaveService, clai
       total_claims: claims.length,
       claims_by_status
     });
+  });
+
+  router.get("/admin/analytics", requireAuth, requireRole("hr_admin"), async (req, res, next) => {
+    try {
+      const analytics = await analyticsStore.getAnalytics();
+      return res.json(analytics);
+    } catch (err) {
+      return next(err);
+    }
   });
 
   return router;

@@ -7,7 +7,9 @@ import { createAdminRouter } from "./routes/admin.js";
 import { createAuthRouter } from "./routes/auth.js";
 import { createChatRouter } from "./routes/chat.js";
 import { createClaimsRouter } from "./routes/claims.js";
+import { createFeedbackRouter } from "./routes/feedback.js";
 import { createAgentService } from "./services/agentService.js";
+import { createAnalyticsStore } from "./services/analyticsStore.js";
 import { createAuthService, DEFAULT_SESSION_TTL_SECONDS } from "./services/authService.js";
 import { createClaimService } from "./services/claimService.js";
 import { createDailyCapTracker } from "./services/dailyCap.js";
@@ -20,6 +22,7 @@ export function createApp({
   ragClient = createRagClient(),
   leaveService = createLeaveService(),
   claimService = createClaimService(),
+  analyticsStore = createAnalyticsStore(),
   corsOrigin = process.env.WEB_ORIGIN || "http://localhost:5173",
   rateLimitMaxPerMin = Number(process.env.RATE_LIMIT_MAX_PER_MIN) || 60,
   loginRateLimitMaxPerMin = Number(process.env.LOGIN_RATE_LIMIT_MAX_PER_MIN) || 10,
@@ -73,15 +76,18 @@ export function createApp({
   });
 
   app.use(createAuthRouter({ authService, requireAuth, loginRateLimitMaxPerMin }));
-  app.use(createAdminRouter({ requireAuth, requireRole, leaveService, claimService }));
+  app.use(
+    createAdminRouter({ requireAuth, requireRole, leaveService, claimService, analyticsStore })
+  );
 
   app.get("/employees", requireAuth, requireRole("hr_admin"), (req, res) => {
     res.json({ employees: leaveService.listEmployees() });
   });
 
   app.use("/chat", requireAuth, createIpRateLimiter({ maxRequests: rateLimitMaxPerMin }));
-  app.use(createChatRouter({ agentService, requireAuth }));
+  app.use(createChatRouter({ agentService, requireAuth, analyticsStore }));
   app.use(createClaimsRouter({ claimService, requireAuth }));
+  app.use(createFeedbackRouter({ analyticsStore, requireAuth }));
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {

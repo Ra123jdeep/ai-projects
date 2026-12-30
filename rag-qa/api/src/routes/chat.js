@@ -36,7 +36,7 @@ function validateChatBody(body) {
   return null;
 }
 
-export function createChatRouter({ agentService, requireAuth }) {
+export function createChatRouter({ agentService, requireAuth, analyticsStore }) {
   const router = Router();
 
   router.post("/chat", requireAuth, async (req, res, next) => {
@@ -45,6 +45,7 @@ export function createChatRouter({ agentService, requireAuth }) {
       return res.status(400).json({ error: validationError });
     }
 
+    const startedAt = Date.now();
     try {
       // employee_id comes ONLY from the verified auth token, never from req.body.
       const result = await agentService.chat({
@@ -52,7 +53,22 @@ export function createChatRouter({ agentService, requireAuth }) {
         message: req.body.message.trim(),
         history: req.body.history || []
       });
-      return res.json(result);
+
+      const latencyMs = Math.max(0, Date.now() - startedAt);
+      let eventId = null;
+      if (analyticsStore) {
+        const toolsUsed = [...new Set((result.tool_calls || []).map((t) => t.name))].join(",");
+        const answeredIdk = (result.answer || "").trim().toLowerCase() === "i don't know.";
+        eventId = await analyticsStore.recordEvent({
+          employee_id: req.user.employee_id,
+          tools_used: toolsUsed,
+          answered_idk: answeredIdk,
+          model_busy: Boolean(result.rate_limited),
+          latency_ms: latencyMs
+        });
+      }
+
+      return res.json({ ...result, event_id: eventId });
     } catch (err) {
       return next(err);
     }

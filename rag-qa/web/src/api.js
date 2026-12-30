@@ -89,3 +89,14 @@ export function cancelClaim(claimId) {
     body: JSON.stringify({})
   });
 }
+
+export function submitFeedback(event_id, rating) {
+  return requestJson("/feedback", {
+    method: "POST",
+    body: JSON.stringify({ event_id, rating })
+  });
+}
+
+export function fetchAdminAnalytics() {
+  return requestJson("/admin/analytics");
+}

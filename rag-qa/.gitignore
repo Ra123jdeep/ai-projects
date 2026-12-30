@@ -8,3 +8,5 @@ dist/
 results/
 api/results/
 rag-service/results/
+api/data/analytics/
+*.db

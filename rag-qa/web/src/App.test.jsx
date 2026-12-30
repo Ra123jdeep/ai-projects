@@ -355,4 +355,113 @@ describe("HR Policy Assistant UI", () => {
       screen.getByText("server overrode employee_id: model asked emp-002, server used emp-001")
     ).toBeInTheDocument();
   });
+
+  it("submits thumbs feedback once, shows Thanks, and disables both buttons", async () => {
+    mockFetchSequence(
+      authenticatedHandlers([
+        {
+          match: (url) => url.endsWith("/chat"),
+          body: {
+            event_id: "evt-999",
+            answer: "Annual leave is 24 days.",
+            sources: [],
+            tool_calls: [],
+            offline: true
+          }
+        },
+        {
+          match: (url) => url.endsWith("/feedback"),
+          body: { ok: true, event_id: "evt-999", rating: 1 }
+        }
+      ])
+    );
+
+    render(<App />);
+    await screen.findByTestId("user-badge");
+
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Annual leave?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    const upBtn = await screen.findByRole("button", { name: "Thumbs up" });
+    const downBtn = screen.getByRole("button", { name: "Thumbs down" });
+    fireEvent.click(upBtn);
+
+    expect(await screen.findByText("Thanks")).toBeInTheDocument();
+    expect(upBtn).toBeDisabled();
+    expect(downBtn).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Analytics" })).not.toBeInTheDocument();
+  });
+
+  it("shows Analytics tab only to hr_admin and renders empty state when total_questions is 0", async () => {
+    mockFetchSequence(
+      authenticatedHandlers(
+        [
+          {
+            match: (url) => url.endsWith("/admin/analytics"),
+            body: {
+              total_questions: 0,
+              questions_per_tool: {},
+              idk_count: 0,
+              idk_rate: null,
+              model_busy_count: 0,
+              model_busy_rate: null,
+              thumbs_up: 0,
+              thumbs_down: 0,
+              avg_latency_ms: null,
+              p95_latency_ms: null,
+              per_day: []
+            }
+          }
+        ],
+        undefined,
+        { username: "admin", employee_id: "emp-admin", name: "HR Admin", role: "hr_admin" }
+      )
+    );
+
+    render(<App />);
+    const analyticsTab = await screen.findByRole("button", { name: "Analytics" });
+    fireEvent.click(analyticsTab);
+
+    expect(
+      await screen.findByText("No events recorded yet in this demo database.")
+    ).toBeInTheDocument();
+  });
+
+  it("renders Analytics summary cards and charts for hr_admin when data exists", async () => {
+    mockFetchSequence(
+      authenticatedHandlers(
+        [
+          {
+            match: (url) => url.endsWith("/admin/analytics"),
+            body: {
+              total_questions: 6,
+              questions_per_tool: { search_policies: 4, get_leave_balance: 2 },
+              idk_count: 1,
+              idk_rate: 0.1667,
+              model_busy_count: 0,
+              model_busy_rate: 0,
+              thumbs_up: 3,
+              thumbs_down: 1,
+              avg_latency_ms: 42,
+              p95_latency_ms: 95,
+              per_day: [
+                { date: "2026-12-29", count: 2 },
+                { date: "2026-12-30", count: 4 }
+              ]
+            }
+          }
+        ],
+        undefined,
+        { username: "admin", employee_id: "emp-admin", name: "HR Admin", role: "hr_admin" }
+      )
+    );
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Analytics" }));
+
+    expect(await screen.findByText("Based on 6 events in this demo database")).toBeInTheDocument();
+    expect(screen.getByText("Questions per tool")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Questions per day line chart" })).toBeInTheDocument();
+    expect(screen.getByText("+3 / -1")).toBeInTheDocument();
+  });
 });

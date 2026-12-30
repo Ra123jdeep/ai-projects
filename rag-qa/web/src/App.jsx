@@ -6,8 +6,10 @@ import {
   fetchMe,
   login,
   logout,
-  sendChat
+  sendChat,
+  submitFeedback
 } from "./api.js";
+import { AnalyticsPanel } from "./components/AnalyticsPanel.jsx";
 import { ClaimCard } from "./components/ClaimCard.jsx";
 
 export const MAX_MESSAGE_CHARS = 1000;
@@ -132,6 +134,8 @@ export default function App() {
   const [modeLabel, setModeLabel] = useState("Checking status...");
   const [claimsById, setClaimsById] = useState({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState("chat");
+  const [feedbackByEventId, setFeedbackByEventId] = useState({});
   const chatEndRef = useRef(null);
 
   useEffect(() => {
@@ -195,6 +199,8 @@ export default function App() {
       setLoginPassword("");
       setMessages([]);
       setClaimsById({});
+      setFeedbackByEventId({});
+      setActiveTab("chat");
       setError("");
     } catch (err) {
       setLoginError(err.message || "Invalid username or password.");
@@ -212,6 +218,8 @@ export default function App() {
     setUser(null);
     setMessages([]);
     setClaimsById({});
+    setFeedbackByEventId({});
+    setActiveTab("chat");
     setError("");
     setLoginError("");
   }
@@ -221,6 +229,8 @@ export default function App() {
       setUser(null);
       setMessages([]);
       setClaimsById({});
+      setFeedbackByEventId({});
+      setActiveTab("chat");
       setLoginError(err.message || "Session expired. Please log in again.");
       return true;
     }
@@ -277,6 +287,7 @@ export default function App() {
 
       const assistantMsg = {
         id: `a-${Date.now()}`,
+        eventId: result.event_id || null,
         role: "assistant",
         text: result.answer || "I don't know.",
         questionText: trimmed,
@@ -336,6 +347,24 @@ export default function App() {
     }
   }
 
+  async function handleFeedback(eventId, rating) {
+    if (!eventId || feedbackByEventId[eventId]?.submitted) return;
+    try {
+      await submitFeedback(eventId, rating);
+      setFeedbackByEventId((prev) => ({
+        ...prev,
+        [eventId]: { submitted: true, rating, error: "" }
+      }));
+    } catch (err) {
+      if (!handleSessionExpired(err)) {
+        setFeedbackByEventId((prev) => ({
+          ...prev,
+          [eventId]: { submitted: false, error: err.message || "Could not save feedback." }
+        }));
+      }
+    }
+  }
+
   const charCount = input.length;
   const nearLimit = charCount >= 900;
   const overLimit = charCount > MAX_MESSAGE_CHARS;
@@ -359,6 +388,24 @@ export default function App() {
           <h1>Northwind HR Policy Assistant</h1>
         </div>
         <div className="header-right">
+          {user?.role === "hr_admin" && (
+            <nav className="nav-tabs" aria-label="Views">
+              <button
+                type="button"
+                className={`tab-btn ${activeTab === "chat" ? "tab-active" : ""}`}
+                onClick={() => setActiveTab("chat")}
+              >
+                Chat
+              </button>
+              <button
+                type="button"
+                className={`tab-btn ${activeTab === "analytics" ? "tab-active" : ""}`}
+                onClick={() => setActiveTab("analytics")}
+              >
+                Analytics
+              </button>
+            </nav>
+          )}
           <div className="status-badge" data-testid="mode-badge">
             {modeLabel}
           </div>
@@ -446,6 +493,10 @@ export default function App() {
               {loginBusy ? "Signing in..." : "Sign in"}
             </button>
           </form>
+        </main>
+      ) : user.role === "hr_admin" && activeTab === "analytics" ? (
+        <main className="analytics-wrapper">
+          <AnalyticsPanel onSessionExpired={handleSessionExpired} />
         </main>
       ) : (
         <div className="workspace">
@@ -639,6 +690,37 @@ export default function App() {
                             />
                           );
                         })}
+
+                    {msg.role === "assistant" && msg.eventId && (
+                      <div className="feedback-row">
+                        <button
+                          type="button"
+                          className="btn-feedback"
+                          aria-label="Thumbs up"
+                          disabled={Boolean(feedbackByEventId[msg.eventId]?.submitted)}
+                          onClick={() => handleFeedback(msg.eventId, 1)}
+                        >
+                          👍
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-feedback"
+                          aria-label="Thumbs down"
+                          disabled={Boolean(feedbackByEventId[msg.eventId]?.submitted)}
+                          onClick={() => handleFeedback(msg.eventId, -1)}
+                        >
+                          👎
+                        </button>
+                        {feedbackByEventId[msg.eventId]?.submitted && (
+                          <span className="feedback-thanks">Thanks</span>
+                        )}
+                        {feedbackByEventId[msg.eventId]?.error && (
+                          <span className="inline-error" role="alert">
+                            {feedbackByEventId[msg.eventId].error}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </article>
                 );
               })}

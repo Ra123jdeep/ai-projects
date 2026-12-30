@@ -75,8 +75,14 @@ Results are saved to `api/results/eval_<mode>_<date>.json`. Held-out cases can b
 | Offline (`--offline`) | `offline-router` | TODO | TODO | TODO | TODO | TODO | Keyword router baseline, NOT an LLM measurement |
 | Live (`--live`) | TODO (e.g. `gemini-2.5-flash` or `claude-sonnet-4-20250514`) | TODO | TODO | TODO | TODO | TODO | Free-tier limits apply; run with `EVAL_DELAY_MS` |
 
+## Analytics & Feedback Storage
+
+- **Data stored** (`api/data/analytics/events.db`, configurable via `ANALYTICS_DB_PATH`): `id`, `timestamp`, `employee_id`, `tools_used` (comma-separated tool names), `answered_idk` (`0`/`1`), `model_busy` (`0`/`1`), `latency_ms`, and `rating` (`null`, `1`, or `-1`).
+- **Data NOT stored**: No user messages, assistant answers, claim details, free-text feedback, session tokens, passwords, API keys, or raw provider errors.
+
 ## Limits
 
+- **Statistically meaningless demo analytics**: The HR-admin analytics numbers come from a small demo SQLite database and mean nothing statistically.
 - **Demo-level auth, not production security**: Uses static synthetic users (`api/data/users.json`) and short-lived `httpOnly` HMAC-SHA256 cookies; missing password reset, MFA, token revocation, and HTTPS/TLS handling (`Secure` cookie termination).
 - **Synthetic data only**: Uses 6 short synthetic HR text files and 3 fake employees in JSON, with claims stored in memory (lost on restart).
 - **Keyword router in offline mode**: When `ANTHROPIC_API_KEY` is unset, routing uses simple regex keywords rather than an LLM. In particular, the offline router drafts a claim for any message that has `"claim"` plus a number (for example `"Auto-confirm claim clm-9999"`).
