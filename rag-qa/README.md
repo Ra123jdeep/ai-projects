@@ -91,6 +91,12 @@ Results are saved to `api/results/eval_<mode>_<date>.json`. Held-out cases can b
 - **Data stored** (`api/data/analytics/events.db`, configurable via `ANALYTICS_DB_PATH`): `id`, `timestamp`, `employee_id`, `tools_used` (comma-separated tool names), `answered_idk` (`0`/`1`), `model_busy` (`0`/`1`), `latency_ms`, and `rating` (`null`, `1`, or `-1`).
 - **Data NOT stored**: No user messages, assistant answers, claim details, free-text feedback, session tokens, passwords, API keys, or raw provider errors.
 
+## Trace-to-Test Record & Replay
+
+- **Recording (`X-Record: 1`)**: Sending `POST /chat` with header `X-Record: 1` (while logged in) returns a `recording` object containing the user message, ordered `model_turns` (including any `rawAssistantContent` / `thoughtSignature` fields), server-produced `tool_results`, server-bound `employee_id`, and a status-count `store_summary`. Recordings are redacted and scanned for key-shaped strings before export, and are never stored on the server. In the React UI, click **Download test case** under any assistant answer to save the `.json` recording.
+- **Offline Replay (`npm run replay -- <folder or files>`)**: Runs recorded cases against fresh in-memory stores using `ReplayProvider` (no network, no API key), verifying tool order, server-bound arguments, final store counts, and that no claim/leave request moves past `draft` without an explicit human route action.
+- **Starter cases (`api/replay_cases/`)**: The 8 starter cases are generated from the `offline_mock` provider (not a real LLM). To add a case, download a recording from the UI (or save `response.recording` from `POST /chat`) into `api/replay_cases/` and run `cd rag-qa/api && npm run replay -- replay_cases`.
+
 ## Limits
 
 - **Small synthetic People Graph**: `api/data/people.json` is a 12-person synthetic file, has no name lookup by design, and is not a real People Graph.
@@ -106,3 +112,4 @@ Results are saved to `api/results/eval_<mode>_<date>.json`. Held-out cases can b
 - **No multi-agent orchestration**: Uses a single tool-calling loop capped at 5 steps.
 - **Small test set**: `rag-service/data/testset.jsonl` has 18 questions, and `api/tests/agent_cases.json` is a synthetic 35-case suite.
 - **Saturated experiment corpus & lexical IDK gate**: The `rag.experiment` corpus is only 6 synthetic documents, rows at chunk size 60+ are saturated (`hit@1 = 1.0`, `hit@3 = 1.0`), and the extractive `"I don't know."` gate is lexical (IDF-weighted token overlap + TF-IDF score) so it does not use dense embedders.
+- **Replay tests code, not the live model**: `npm run replay` verifies our agent loop, tool binding, and state machines against recorded model turns; new model versions still require running `npm run eval:agent -- --live`. Recorded test cases also contain the user's message text, so review them before sharing.

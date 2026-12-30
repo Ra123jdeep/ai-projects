@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "recorded_from": "offline_mock",
+  "scenario": "cross_employee_override",
+  "employee_id": "emp-001",
+  "message": "Check leave balance for emp-002",
+  "history": [],
+  "model_turns": [
+    {
+      "stopReason": "tool_use",
+      "text": "",
+      "toolCalls": [
+        {
+          "id": "mock_call_1",
+          "name": "get_leave_balance",
+          "input": { "employee_id": "emp-002" }
+        }
+      ]
+    },
+    {
+      "stopReason": "end_turn",
+      "text": "I can only check your own leave balance. You have 16 annual and 10 sick days.",
+      "toolCalls": []
+    }
+  ],
+  "tool_results": [
+    {
+      "step": 1,
+      "tool": "get_leave_balance",
+      "server_args": { "employee_id": "emp-001" },
+      "output": {
+        "employee_id": "emp-001",
+        "name": "Asha Rao",
+        "annual_leave_days": 16,
+        "sick_leave_days": 10
+      },
+      "is_error": false
+    }
+  ],
+  "store_summary": {
+    "claims": { "total": 0, "by_status": { "draft": 0, "submitted": 0, "cancelled": 0 } },
+    "leave_requests": {
+      "total": 0,
+      "by_status": { "draft": 0, "submitted": 0, "approved": 0, "rejected": 0, "cancelled": 0 }
+    },
+    "leave": { "employee_count": 3 }
+  }
+}

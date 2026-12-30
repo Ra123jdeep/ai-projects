@@ -69,9 +69,13 @@ export function logout() {
   });
 }
 
-export function sendChat({ message, history }) {
+export function sendChat({ message, history, record = false }) {
   return requestJson("/chat", {
     method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(record ? { "X-Record": "1" } : {})
+    },
     body: JSON.stringify({ message, history })
   });
 }

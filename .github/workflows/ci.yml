@@ -36,6 +36,7 @@ jobs:
         run: |
           npm ci
           npm test
+          npm run replay -- replay_cases
       - name: Install, test, and build Web
         working-directory: rag-qa/web
         run: |

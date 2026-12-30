@@ -597,4 +597,73 @@ describe("HR Policy Assistant UI", () => {
     });
     expect(submitBtn).toBeDisabled();
   });
+
+  it("downloads a test case JSON and shows the privacy note", async () => {
+    const mockCreateObjectURL = vi.fn(() => "blob:mock-url");
+    const mockRevokeObjectURL = vi.fn();
+    global.URL.createObjectURL = mockCreateObjectURL;
+    global.URL.revokeObjectURL = mockRevokeObjectURL;
+
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    mockFetchSequence(
+      authenticatedHandlers([
+        {
+          match: (url, opts) =>
+            url.endsWith("/chat") && !opts?.headers?.["X-Record"],
+          body: {
+            answer: "You have 16 annual leave days.",
+            sources: [],
+            tool_calls: [{ name: "get_leave_balance", input: {}, output: {} }],
+            offline: true
+          }
+        },
+        {
+          match: (url, opts) =>
+            url.endsWith("/chat") && opts?.headers?.["X-Record"] === "1",
+          body: {
+            answer: "You have 16 annual leave days.",
+            sources: [],
+            tool_calls: [],
+            recording: {
+              version: 1,
+              employee_id: "emp-001",
+              message: "How much leave do I have?",
+              model_turns: [],
+              tool_results: [],
+              store_summary: {}
+            }
+          }
+        }
+      ])
+    );
+
+    render(<App />);
+    await screen.findByTestId("user-badge");
+
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "How much leave do I have?" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText("You have 16 annual leave days.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Contains your message text. Review before sharing.")
+    ).toBeInTheDocument();
+
+    const downloadBtn = screen.getByRole("button", { name: "Download test case" });
+    fireEvent.click(downloadBtn);
+
+    await waitFor(() => {
+      expect(mockCreateObjectURL).toHaveBeenCalledTimes(1);
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const recordCalls = global.fetch.mock.calls.filter(
+      ([url, opts]) => String(url).endsWith("/chat") && opts?.headers?.["X-Record"] === "1"
+    );
+    expect(recordCalls).toHaveLength(1);
+
+    clickSpy.mockRestore();
+  });
 });

@@ -1042,3 +1042,30 @@ button:disabled {
     animation: none;
   }
 }
+
+.download-case-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.btn-download-case {
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.btn-download-case:hover {
+  border-color: var(--accent);
+}
+
+.download-note {
+  font-size: 0.75rem;
+  color: var(--muted);
+}

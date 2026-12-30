@@ -89,7 +89,7 @@ export function createAgentService({
   dailyCap = createDailyCapTracker()
 }) {
   return {
-    async chat({ employee_id, message, history = [] }) {
+    async chat({ employee_id, message, history = [], record = false }) {
       const workingMessages = [
         ...history.map((item) => ({
           role: item.role,
@@ -104,6 +104,8 @@ export function createAgentService({
       const sources = [];
       const toolCallsMade = [];
       const trace = [];
+      const recordedTurns = record ? [] : null;
+      const recordedToolResults = record ? [] : null;
 
       for (let step = 0; step < MAX_AGENT_STEPS; step += 1) {
         dailyCap.consume();
@@ -118,7 +120,7 @@ export function createAgentService({
         } catch (err) {
           if (err instanceof ModelBusyError) {
             logger.warn(`[agent] Model busy/quota exceeded for employee ${employee_id}`);
-            return {
+            const busyResult = {
               answer: "Model is busy, try again.",
               sources,
               tool_calls: toolCallsMade,
@@ -126,18 +128,44 @@ export function createAgentService({
               offline: Boolean(llmProvider.isOffline),
               rate_limited: true
             };
+            if (record) {
+              busyResult._recordingData = {
+                model_turns: recordedTurns,
+                tool_results: recordedToolResults
+              };
+            }
+            return busyResult;
           }
           throw err;
         }
 
+        if (record) {
+          const turnSnapshot = {
+            stopReason: response.stopReason,
+            text: response.text || "",
+            toolCalls: Array.isArray(response.toolCalls) ? response.toolCalls : []
+          };
+          if (response.rawAssistantContent !== undefined && response.rawAssistantContent !== null) {
+            turnSnapshot.rawAssistantContent = response.rawAssistantContent;
+          }
+          recordedTurns.push(turnSnapshot);
+        }
+
         if (response.stopReason !== "tool_use" || !response.toolCalls?.length) {
-          return {
+          const finalResult = {
             answer: response.text || "I don't know.",
             sources,
             tool_calls: toolCallsMade,
             trace,
             offline: Boolean(llmProvider.isOffline)
           };
+          if (record) {
+            finalResult._recordingData = {
+              model_turns: recordedTurns,
+              tool_results: recordedToolResults
+            };
+          }
+          return finalResult;
         }
 
         // Record the assistant's tool request in message history, preserving rawContent (e.g. Gemini thoughtSignature).
@@ -202,6 +230,16 @@ export function createAgentService({
           }
           trace.push(traceEntry);
 
+          if (record) {
+            recordedToolResults.push({
+              step: step + 1,
+              tool: call.name,
+              server_args: safeInput,
+              output,
+              is_error: isError
+            });
+          }
+
           toolResultBlocks.push({
             type: "tool_result",
             tool_use_id: call.id,
@@ -220,7 +258,7 @@ export function createAgentService({
         `[agent] Reached MAX_AGENT_STEPS (${MAX_AGENT_STEPS}) for employee ${employee_id}`
       );
 
-      return {
+      const limitResult = {
         answer:
           "I reached the maximum number of steps while processing your request. Please try rephrasing your question.",
         sources,
@@ -228,6 +266,13 @@ export function createAgentService({
         trace,
         offline: Boolean(llmProvider.isOffline)
       };
+      if (record) {
+        limitResult._recordingData = {
+          model_turns: recordedTurns,
+          tool_results: recordedToolResults
+        };
+      }
+      return limitResult;
     }
   };
 }

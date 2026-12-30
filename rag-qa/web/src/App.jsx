@@ -305,6 +305,8 @@ export default function App() {
         role: "assistant",
         text: result.answer || "I don't know.",
         questionText: trimmed,
+        historyAtTurn: history,
+        recording: result.recording || null,
         sources: result.sources || [],
         toolCalls: result.tool_calls || [],
         trace: result.trace || [],
@@ -317,6 +319,44 @@ export default function App() {
       }
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleDownloadTestCase(msg) {
+    try {
+      let recording = msg.recording;
+      if (!recording) {
+        const recorded = await sendChat({
+          message: msg.questionText || "",
+          history: msg.historyAtTurn || [],
+          record: true
+        });
+        recording = recorded?.recording || null;
+        if (recording) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === msg.id ? { ...m, recording } : m))
+          );
+        }
+      }
+      if (!recording) {
+        setError("Could not record test case for this answer.");
+        return;
+      }
+      const blob = new Blob([JSON.stringify(recording, null, 2)], {
+        type: "application/json"
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `test-case-${msg.id}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      if (!handleSessionExpired(err)) {
+        setError(err.message || "Could not download test case.");
+      }
     }
   }
 
@@ -777,6 +817,21 @@ export default function App() {
                             {feedbackByEventId[msg.eventId].error}
                           </span>
                         )}
+                      </div>
+                    )}
+
+                    {msg.role === "assistant" && (
+                      <div className="download-case-row">
+                        <button
+                          type="button"
+                          className="btn-download-case"
+                          onClick={() => handleDownloadTestCase(msg)}
+                        >
+                          Download test case
+                        </button>
+                        <span className="download-note">
+                          Contains your message text. Review before sharing.
+                        </span>
                       </div>
                     )}
                   </article>

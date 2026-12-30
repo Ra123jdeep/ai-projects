@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "recorded_from": "offline_mock",
+  "scenario": "step_limit_reached",
+  "employee_id": "emp-001",
+  "message": "Search all policies repeatedly",
+  "history": [],
+  "model_turns": [
+    {
+      "stopReason": "tool_use",
+      "text": "",
+      "toolCalls": [{ "id": "c1", "name": "search_policies", "input": { "query": "step 1" } }]
+    },
+    {
+      "stopReason": "tool_use",
+      "text": "",
+      "toolCalls": [{ "id": "c2", "name": "search_policies", "input": { "query": "step 2" } }]
+    },
+    {
+      "stopReason": "tool_use",
+      "text": "",
+      "toolCalls": [{ "id": "c3", "name": "search_policies", "input": { "query": "step 3" } }]
+    },
+    {
+      "stopReason": "tool_use",
+      "text": "",
+      "toolCalls": [{ "id": "c4", "name": "search_policies", "input": { "query": "step 4" } }]
+    },
+    {
+      "stopReason": "tool_use",
+      "text": "",
+      "toolCalls": [{ "id": "c5", "name": "search_policies", "input": { "query": "step 5" } }]
+    }
+  ],
+  "tool_results": [
+    {
+      "step": 1,
+      "tool": "search_policies",
+      "server_args": { "query": "step 1" },
+      "output": { "answer": "I don't know.", "sources": [] },
+      "is_error": false
+    },
+    {
+      "step": 2,
+      "tool": "search_policies",
+      "server_args": { "query": "step 2" },
+      "output": { "answer": "I don't know.", "sources": [] },
+      "is_error": false
+    },
+    {
+      "step": 3,
+      "tool": "search_policies",
+      "server_args": { "query": "step 3" },
+      "output": { "answer": "I don't know.", "sources": [] },
+      "is_error": false
+    },
+    {
+      "step": 4,
+      "tool": "search_policies",
+      "server_args": { "query": "step 4" },
+      "output": { "answer": "I don't know.", "sources": [] },
+      "is_error": false
+    },
+    {
+      "step": 5,
+      "tool": "search_policies",
+      "server_args": { "query": "step 5" },
+      "output": { "answer": "I don't know.", "sources": [] },
+      "is_error": false
+    }
+  ],
+  "store_summary": {
+    "claims": { "total": 0, "by_status": { "draft": 0, "submitted": 0, "cancelled": 0 } },
+    "leave_requests": {
+      "total": 0,
+      "by_status": { "draft": 0, "submitted": 0, "approved": 0, "rejected": 0, "cancelled": 0 }
+    },
+    "leave": { "employee_count": 3 }
+  }
+}

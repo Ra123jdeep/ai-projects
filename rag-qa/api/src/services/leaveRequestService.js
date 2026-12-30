@@ -252,6 +252,10 @@ export function createLeaveRequestService({
     getRequest(id) {
       const req = requests.get(id);
       return req ? { ...req } : null;
+    },
+
+    listRequests() {
+      return Array.from(requests.values()).map((r) => ({ ...r }));
     }
   };
 }

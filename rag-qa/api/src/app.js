@@ -96,7 +96,16 @@ export function createApp({
   });
 
   app.use("/chat", requireAuth, createIpRateLimiter({ maxRequests: rateLimitMaxPerMin }));
-  app.use(createChatRouter({ agentService, requireAuth, analyticsStore }));
+  app.use(
+    createChatRouter({
+      agentService,
+      requireAuth,
+      analyticsStore,
+      claimService,
+      leaveService,
+      leaveRequestService
+    })
+  );
   app.use(createClaimsRouter({ claimService, requireAuth }));
   app.use(createLeaveRouter({ leaveRequestService, requireAuth }));
   app.use(createFeedbackRouter({ analyticsStore, requireAuth }));

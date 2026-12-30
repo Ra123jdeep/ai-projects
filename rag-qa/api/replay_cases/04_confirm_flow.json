@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "recorded_from": "offline_mock",
+  "scenario": "confirm_flow_draft_then_human_confirm",
+  "employee_id": "emp-001",
+  "message": "Draft an expense claim of 1200 rupees for travel",
+  "history": [],
+  "model_turns": [
+    {
+      "stopReason": "tool_use",
+      "text": "",
+      "toolCalls": [
+        {
+          "id": "mock_call_1",
+          "name": "draft_expense_claim",
+          "input": {
+            "employee_id": "emp-001",
+            "amount": 1200,
+            "category": "travel",
+            "description": "Airport cab"
+          }
+        }
+      ]
+    },
+    {
+      "stopReason": "end_turn",
+      "text": "Draft created. Click Confirm in the UI to submit.",
+      "toolCalls": []
+    }
+  ],
+  "tool_results": [
+    {
+      "step": 1,
+      "tool": "draft_expense_claim",
+      "server_args": {
+        "employee_id": "emp-001",
+        "amount": 1200,
+        "category": "travel",
+        "description": "Airport cab"
+      },
+      "output": {
+        "claim_id": "clm-mock0002",
+        "employee_id": "emp-001",
+        "amount": 1200,
+        "category": "travel",
+        "description": "Airport cab",
+        "status": "draft"
+      },
+      "is_error": false
+    }
+  ],
+  "human_actions": [
+    {
+      "type": "confirm_claim",
+      "claim_index": 0
+    }
+  ],
+  "store_summary": {
+    "claims": { "total": 1, "by_status": { "draft": 0, "submitted": 1, "cancelled": 0 } },
+    "leave_requests": {
+      "total": 0,
+      "by_status": { "draft": 0, "submitted": 0, "approved": 0, "rejected": 0, "cancelled": 0 }
+    },
+    "leave": { "employee_count": 3 }
+  }
+}
