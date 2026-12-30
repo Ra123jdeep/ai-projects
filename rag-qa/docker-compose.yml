@@ -25,6 +25,7 @@ services:
       - WEB_ORIGIN=${WEB_ORIGIN:-http://localhost:5173}
       - LLM_PROVIDER=${LLM_PROVIDER:-}
       - LLM_MODEL=${LLM_MODEL:-}
+      - AUTH_SECRET=${AUTH_SECRET:-}
 
   web:
     build:

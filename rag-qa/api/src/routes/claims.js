@@ -1,12 +1,13 @@
 import { Router } from "express";
 import { ClaimError } from "../services/claimService.js";
 
-export function createClaimsRouter({ claimService }) {
+export function createClaimsRouter({ claimService, requireAuth }) {
   const router = Router();
 
-  router.post("/claims/:id/confirm", (req, res, next) => {
+  router.post("/claims/:id/confirm", requireAuth, (req, res, next) => {
     try {
-      const claim = claimService.confirmClaim(req.params.id, req.body?.employee_id);
+      // employee_id comes ONLY from the verified auth token, never from req.body.
+      const claim = claimService.confirmClaim(req.params.id, req.user.employee_id);
       return res.json({ claim });
     } catch (err) {
       if (err instanceof ClaimError) {
@@ -16,9 +17,10 @@ export function createClaimsRouter({ claimService }) {
     }
   });
 
-  router.post("/claims/:id/cancel", (req, res, next) => {
+  router.post("/claims/:id/cancel", requireAuth, (req, res, next) => {
     try {
-      const claim = claimService.cancelClaim(req.params.id, req.body?.employee_id);
+      // employee_id comes ONLY from the verified auth token, never from req.body.
+      const claim = claimService.cancelClaim(req.params.id, req.user.employee_id);
       return res.json({ claim });
     } catch (err) {
       if (err instanceof ClaimError) {

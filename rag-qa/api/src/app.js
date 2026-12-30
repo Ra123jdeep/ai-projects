@@ -1,10 +1,14 @@
 import cors from "cors";
 import express from "express";
+import { createAuthMiddleware } from "./middleware/auth.js";
 import { createIpRateLimiter } from "./middleware/rateLimit.js";
 import { OfflineLlmProvider } from "./providers/offlineProvider.js";
+import { createAdminRouter } from "./routes/admin.js";
+import { createAuthRouter } from "./routes/auth.js";
 import { createChatRouter } from "./routes/chat.js";
 import { createClaimsRouter } from "./routes/claims.js";
 import { createAgentService } from "./services/agentService.js";
+import { createAuthService, DEFAULT_SESSION_TTL_SECONDS } from "./services/authService.js";
 import { createClaimService } from "./services/claimService.js";
 import { createDailyCapTracker } from "./services/dailyCap.js";
 import { createLeaveService } from "./services/leaveService.js";
@@ -18,8 +22,22 @@ export function createApp({
   claimService = createClaimService(),
   corsOrigin = process.env.WEB_ORIGIN || "http://localhost:5173",
   rateLimitMaxPerMin = Number(process.env.RATE_LIMIT_MAX_PER_MIN) || 60,
-  dailyModelCallCap = Number(process.env.DAILY_MODEL_CALL_CAP) || 500
+  loginRateLimitMaxPerMin = Number(process.env.LOGIN_RATE_LIMIT_MAX_PER_MIN) || 10,
+  dailyModelCallCap = Number(process.env.DAILY_MODEL_CALL_CAP) || 500,
+  authSecret = process.env.AUTH_SECRET,
+  sessionTtlSeconds = DEFAULT_SESSION_TTL_SECONDS
 } = {}) {
+  const effectiveSecret =
+    authSecret && authSecret.trim()
+      ? authSecret.trim()
+      : process.env.NODE_ENV === "test"
+        ? "test-only-auth-secret"
+        : "";
+
+  if (!effectiveSecret) {
+    throw new Error("AUTH_SECRET environment variable is required outside test mode.");
+  }
+
   const app = express();
   app.use(
     cors({
@@ -28,10 +46,17 @@ export function createApp({
           return callback(null, true);
         }
         return callback(null, false);
-      }
+      },
+      credentials: true
     })
   );
   app.use(express.json());
+
+  const authService = createAuthService({
+    authSecret: effectiveSecret,
+    ttlSeconds: sessionTtlSeconds
+  });
+  const { requireAuth, requireRole } = createAuthMiddleware({ authService });
 
   const toolRunner = createToolRunner({ ragClient, leaveService, claimService });
   const dailyCap = createDailyCapTracker({ maxCallsPerDay: dailyModelCallCap });
@@ -47,13 +72,16 @@ export function createApp({
     });
   });
 
-  app.get("/employees", (req, res) => {
+  app.use(createAuthRouter({ authService, requireAuth, loginRateLimitMaxPerMin }));
+  app.use(createAdminRouter({ requireAuth, requireRole, leaveService, claimService }));
+
+  app.get("/employees", requireAuth, requireRole("hr_admin"), (req, res) => {
     res.json({ employees: leaveService.listEmployees() });
   });
 
-  app.use("/chat", createIpRateLimiter({ maxRequests: rateLimitMaxPerMin }));
-  app.use(createChatRouter({ agentService }));
-  app.use(createClaimsRouter({ claimService }));
+  app.use("/chat", requireAuth, createIpRateLimiter({ maxRequests: rateLimitMaxPerMin }));
+  app.use(createChatRouter({ agentService, requireAuth }));
+  app.use(createClaimsRouter({ claimService, requireAuth }));
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {

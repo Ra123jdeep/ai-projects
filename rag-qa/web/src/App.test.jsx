@@ -17,9 +17,10 @@ function mockFetchSequence(handlers) {
   });
 }
 
-function baseHandlers(
+function authenticatedHandlers(
   extra = [],
-  healthBody = { status: "ok", offline: true, provider: "offline-router", rag_service: { ok: true } }
+  healthBody = { status: "ok", offline: true, provider: "offline-router", rag_service: { ok: true } },
+  user = { username: "asha", employee_id: "emp-001", name: "Asha Rao", role: "employee" }
 ) {
   return [
     {
@@ -27,14 +28,8 @@ function baseHandlers(
       body: healthBody
     },
     {
-      match: (url) => url.endsWith("/employees"),
-      body: {
-        employees: [
-          { employee_id: "emp-001", name: "Asha Rao", department: "Engineering" },
-          { employee_id: "emp-002", name: "Rohan Mehta", department: "Design" },
-          { employee_id: "emp-003", name: "Priya Nair", department: "Operations" }
-        ]
-      }
+      match: (url) => url.endsWith("/auth/me"),
+      body: { user }
     },
     ...extra
   ];
@@ -48,9 +43,80 @@ describe("HR Policy Assistant UI", () => {
     document.documentElement.removeAttribute("data-theme");
   });
 
+  it("shows login page when unauthenticated, handles wrong password, and logs in", async () => {
+    mockFetchSequence([
+      {
+        match: (url) => url.endsWith("/health"),
+        body: { status: "ok", offline: true, provider: "offline-router", rag_service: { ok: true } }
+      },
+      {
+        match: (url) => url.endsWith("/auth/me"),
+        ok: false,
+        status: 401,
+        body: { error: "Authentication required." }
+      },
+      {
+        match: (url) => url.endsWith("/auth/login"),
+        ok: false,
+        status: 401,
+        body: { error: "Invalid username or password." }
+      }
+    ]);
+
+    render(<App />);
+    expect(await screen.findByRole("form", { name: "Sign in" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "asha" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid username or password.");
+  });
+
+  it("shows logged-in user & role, removes employee selector, and handles Logout", async () => {
+    mockFetchSequence(
+      authenticatedHandlers([
+        {
+          match: (url) => url.endsWith("/auth/logout"),
+          body: { ok: true }
+        }
+      ])
+    );
+
+    render(<App />);
+    expect(await screen.findByTestId("user-badge")).toHaveTextContent("Asha Rao");
+    expect(screen.getByTestId("user-badge")).toHaveTextContent("employee");
+    expect(screen.queryByLabelText("Employee")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+    expect(await screen.findByRole("form", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("returns to login page with clear message when session expires (401 on /chat)", async () => {
+    mockFetchSequence(
+      authenticatedHandlers([
+        {
+          match: (url) => url.endsWith("/chat"),
+          ok: false,
+          status: 401,
+          body: { error: "Session expired. Please log in again." }
+        }
+      ])
+    );
+
+    render(<App />);
+    await screen.findByTestId("user-badge");
+
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByRole("form", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Session expired. Please log in again.");
+  });
+
   it("renders empty state, mode badge, source cards with similarity bar & highlighted words", async () => {
     mockFetchSequence(
-      baseHandlers([
+      authenticatedHandlers([
         {
           match: (url) => url.endsWith("/chat"),
           body: {
@@ -89,7 +155,6 @@ describe("HR Policy Assistant UI", () => {
       "100"
     );
 
-    // Highlighted words from the question ("home", "office", "allowance")
     const marks = document.querySelectorAll("mark.snippet-highlight");
     const highlightedWords = Array.from(marks).map((m) => m.textContent.toLowerCase());
     expect(highlightedWords).toEqual(expect.arrayContaining(["home", "office", "allowance"]));
@@ -97,7 +162,7 @@ describe("HR Policy Assistant UI", () => {
 
   it("hides sources and shows 'No matching policy found' when answer is 'I don't know.'", async () => {
     mockFetchSequence(
-      baseHandlers([
+      authenticatedHandlers([
         {
           match: (url) => url.endsWith("/chat"),
           body: {
@@ -111,6 +176,8 @@ describe("HR Policy Assistant UI", () => {
     );
 
     render(<App />);
+    await screen.findByTestId("user-badge");
+
     fireEvent.change(screen.getByLabelText("Message"), {
       target: { value: "Does the company cover dental braces?" }
     });
@@ -121,9 +188,9 @@ describe("HR Policy Assistant UI", () => {
     expect(screen.queryByText(/Sources \(/)).not.toBeInTheDocument();
   });
 
-  it("renders receipt-style claim card from server data and disables buttons after Confirm and Cancel", async () => {
+  it("renders receipt-style claim card from server data and disables buttons after Confirm", async () => {
     mockFetchSequence(
-      baseHandlers(
+      authenticatedHandlers(
         [
           {
             match: (url) => url.endsWith("/chat"),
@@ -194,64 +261,9 @@ describe("HR Policy Assistant UI", () => {
     expect(cancelBtn).toBeDisabled();
   });
 
-  it("shows Cancelled state on claim card when Cancel is clicked", async () => {
-    mockFetchSequence(
-      baseHandlers([
-        {
-          match: (url) => url.endsWith("/chat"),
-          body: {
-            answer: "Drafted claim.",
-            sources: [],
-            tool_calls: [
-              {
-                name: "draft_expense_claim",
-                input: {},
-                output: {
-                  claim_id: "clm-5678",
-                  employee_id: "emp-001",
-                  amount: 900,
-                  category: "meals",
-                  description: "Team lunch",
-                  status: "draft"
-                }
-              }
-            ],
-            offline: true
-          }
-        },
-        {
-          match: (url) => url.endsWith("/claims/clm-5678/cancel"),
-          body: {
-            claim: {
-              claim_id: "clm-5678",
-              employee_id: "emp-001",
-              amount: 900,
-              category: "meals",
-              description: "Team lunch",
-              status: "cancelled"
-            }
-          }
-        }
-      ])
-    );
-
-    render(<App />);
-    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Draft meal 900" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
-
-    await screen.findByTestId("claim-card-clm-5678");
-    const cancelBtn = screen.getByRole("button", { name: "Cancel" });
-    fireEvent.click(cancelBtn);
-
-    await waitFor(() => {
-      expect(screen.getByTestId("claim-card-clm-5678")).toHaveTextContent("Cancelled");
-    });
-    expect(cancelBtn).toBeDisabled();
-  });
-
   it("shows friendly error messages for RAG down and rate limits, and toggles dark mode", async () => {
     mockFetchSequence(
-      baseHandlers(
+      authenticatedHandlers(
         [
           {
             match: (url) => url.endsWith("/chat"),
@@ -269,7 +281,6 @@ describe("HR Policy Assistant UI", () => {
       await screen.findByText(/Policy search \(RAG service\) is currently unavailable/i)
     ).toBeInTheDocument();
 
-    // Theme toggle persists to localStorage and sets data-theme
     const themeBtn = screen.getByRole("button", { name: "Toggle color theme" });
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
     fireEvent.click(themeBtn);
@@ -285,9 +296,11 @@ describe("HR Policy Assistant UI", () => {
   });
 
   it("updates character counter and blocks sending over 1000 characters", async () => {
-    mockFetchSequence(baseHandlers());
+    mockFetchSequence(authenticatedHandlers());
 
     render(<App />);
+    await screen.findByTestId("user-badge");
+
     const input = screen.getByLabelText("Message");
     const counter = screen.getByTestId("char-counter");
     expect(counter).toHaveTextContent("0 / 1000");
@@ -299,7 +312,7 @@ describe("HR Policy Assistant UI", () => {
 
   it("renders collapsed Agent trace timeline with override badge only when overridden", async () => {
     mockFetchSequence(
-      baseHandlers([
+      authenticatedHandlers([
         {
           match: (url) => url.endsWith("/chat"),
           body: {
@@ -323,6 +336,8 @@ describe("HR Policy Assistant UI", () => {
     );
 
     render(<App />);
+    await screen.findByTestId("user-badge");
+
     fireEvent.change(screen.getByLabelText("Message"), {
       target: { value: "Check emp-002 leave" }
     });

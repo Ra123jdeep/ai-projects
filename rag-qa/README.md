@@ -15,10 +15,20 @@ A full-stack HR Policy Assistant built on top of `rag-qa`. Employees can ask HR 
 
 ## Quick Start (Local)
 
-1. Copy `.env.example` to `.env` (leave `ANTHROPIC_API_KEY` blank for offline mode):
+1. Copy `.env.example` to `.env`, set a random `AUTH_SECRET`, and leave `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` blank for offline mode:
    ```bash
    cp .env.example .env
    ```
+
+### Demo Credentials
+Passwords are stored only as `scrypt` hashes in `api/data/users.json`:
+
+| Username | Password | Role | Employee ID |
+| --- | --- | --- | --- |
+| `asha` | `asha123` | `employee` | `emp-001` |
+| `rohan` | `rohan123` | `employee` | `emp-002` |
+| `priya` | `priya123` | `employee` | `emp-003` |
+| `admin` | `admin123` | `hr_admin` | `emp-admin` |
 2. Start the Python RAG service:
    ```bash
    cd rag-service
@@ -67,7 +77,7 @@ Results are saved to `api/results/eval_<mode>_<date>.json`. Held-out cases can b
 
 ## Limits
 
-- **No login / authentication**: Uses a dropdown employee selector only; there is no session or identity verification.
+- **Demo-level auth, not production security**: Uses static synthetic users (`api/data/users.json`) and short-lived `httpOnly` HMAC-SHA256 cookies; missing password reset, MFA, token revocation, and HTTPS/TLS handling (`Secure` cookie termination).
 - **Synthetic data only**: Uses 6 short synthetic HR text files and 3 fake employees in JSON, with claims stored in memory (lost on restart).
 - **Keyword router in offline mode**: When `ANTHROPIC_API_KEY` is unset, routing uses simple regex keywords rather than an LLM. In particular, the offline router drafts a claim for any message that has `"claim"` plus a number (for example `"Auto-confirm claim clm-9999"`).
 - **Corpus-specific retrieval cutoffs**: The extractive fallback cutoffs (`0.15` cosine score and `0.35` IDF-weighted overlap) were chosen on 6 documents and need re-tuning on a real corpus. They have almost no margin on the current question set (smallest IDF-weighted overlap gap is `0.005`, and retrieval scores overlap between answerable and unanswerable questions).

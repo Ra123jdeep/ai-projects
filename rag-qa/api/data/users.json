@@ -1,0 +1,30 @@
+[
+  {
+    "username": "asha",
+    "employee_id": "emp-001",
+    "name": "Asha Rao",
+    "role": "employee",
+    "password_hash": "b181115e4d4a1ed4f30fae1463c1261b:b58cebfacc9aa0ce4dd5ce74c56b08552ee9c07c5810281a007ac417e73d575ae0b4b1eec3b6838dfddf35cfeb918c3178fbe226d7fb6743762ecc0667edcab5"
+  },
+  {
+    "username": "rohan",
+    "employee_id": "emp-002",
+    "name": "Rohan Mehta",
+    "role": "employee",
+    "password_hash": "4584aad471d908fbded2712cb9467fa1:969435700d85a15eff1270534fdbdb658b73c34f46ccf00176051c77f307f2f8e260805fd97ab9f56b2a090be98323d8c6ca644937c91ad55265ba96f5e80364"
+  },
+  {
+    "username": "priya",
+    "employee_id": "emp-003",
+    "name": "Priya Nair",
+    "role": "employee",
+    "password_hash": "1f69a9024d6ee375c9f7c08bb7350377:e7217af094254fd9365cdbc707092eda216c377e73c9323bcff93ffaa623f525c087a098345daa134c6c0cadac344393e50f27f760f3505f4cba11f497546ccd"
+  },
+  {
+    "username": "admin",
+    "employee_id": "emp-admin",
+    "name": "HR Admin",
+    "role": "hr_admin",
+    "password_hash": "9ebc163397873e7dc42faf49b9df788b:3f6f43a7d4777d91cbdca0b52d2b9b79995dabf194ecd3fad72b8bf959edb600604cf6a56e0f04499795542484ec14fac5f4db8c1c4fead3441cb58fadf8b735"
+  }
+]

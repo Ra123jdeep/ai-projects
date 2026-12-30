@@ -2,20 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import {
   cancelClaim,
   confirmClaim,
-  fetchEmployees,
   fetchHealth,
+  fetchMe,
+  login,
+  logout,
   sendChat
 } from "./api.js";
 import { ClaimCard } from "./components/ClaimCard.jsx";
 
 export const MAX_MESSAGE_CHARS = 1000;
 const THEME_STORAGE_KEY = "hr-assistant-theme";
-
-const DEFAULT_EMPLOYEES = [
-  { employee_id: "emp-001", name: "Asha Rao", department: "Engineering" },
-  { employee_id: "emp-002", name: "Rohan Mehta", department: "Design" },
-  { employee_id: "emp-003", name: "Priya Nair", department: "Operations" }
-];
 
 export const EXAMPLE_QUESTIONS = [
   "What is the home office allowance?",
@@ -59,10 +55,6 @@ function isIdkAnswer(answer) {
   return (answer || "").trim().toLowerCase() === "i don't know.";
 }
 
-/**
- * Splits a snippet into plain-text segments, wrapping words that appear in the
- * user's question in <mark> elements. Never uses dangerouslySetInnerHTML.
- */
 function renderHighlightedSnippet(snippet, question) {
   const words = (question || "")
     .toLowerCase()
@@ -124,8 +116,13 @@ function AppLogo() {
 
 export default function App() {
   const [theme, setTheme] = useState(getInitialTheme);
-  const [employees, setEmployees] = useState(DEFAULT_EMPLOYEES);
-  const [employeeId, setEmployeeId] = useState("emp-001");
+  const [user, setUser] = useState(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [loginUsername, setLoginUsername] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState("");
+
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -154,11 +151,7 @@ export default function App() {
         if (!active) return;
         setApiDown(false);
         setRagUnavailable(health.rag_service?.ok === false);
-        if (health.offline) {
-          setModeLabel("Offline keyword router");
-        } else {
-          setModeLabel(health.provider || "Live LLM");
-        }
+        setModeLabel(health.offline ? "Offline keyword router" : health.provider || "Live LLM");
       })
       .catch(() => {
         if (!active) return;
@@ -166,16 +159,20 @@ export default function App() {
         setModeLabel("API unreachable");
       });
 
-    fetchEmployees()
+    fetchMe()
       .then((data) => {
-        if (!active || !Array.isArray(data.employees) || data.employees.length === 0) {
-          return;
-        }
-        setEmployees(data.employees);
-        setEmployeeId(data.employees[0].employee_id);
+        if (!active) return;
+        setUser(data.user || null);
       })
-      .catch(() => {
-        // Keep default synthetic employees if API is not reachable.
+      .catch((err) => {
+        if (!active) return;
+        setUser(null);
+        if (err.status === 401 && /expired/i.test(err.message)) {
+          setLoginError(err.message);
+        }
+      })
+      .finally(() => {
+        if (active) setAuthChecked(true);
       });
 
     return () => {
@@ -186,6 +183,49 @@ export default function App() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView?.({ behavior: "smooth" });
   }, [messages, loading]);
+
+  async function handleLoginSubmit(event) {
+    event.preventDefault();
+    if (loginBusy) return;
+    setLoginError("");
+    setLoginBusy(true);
+    try {
+      const data = await login(loginUsername.trim(), loginPassword);
+      setUser(data.user);
+      setLoginPassword("");
+      setMessages([]);
+      setClaimsById({});
+      setError("");
+    } catch (err) {
+      setLoginError(err.message || "Invalid username or password.");
+    } finally {
+      setLoginBusy(false);
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await logout();
+    } catch {
+      // Clear client state even if request fails
+    }
+    setUser(null);
+    setMessages([]);
+    setClaimsById({});
+    setError("");
+    setLoginError("");
+  }
+
+  function handleSessionExpired(err) {
+    if (err.status === 401) {
+      setUser(null);
+      setMessages([]);
+      setClaimsById({});
+      setLoginError(err.message || "Session expired. Please log in again.");
+      return true;
+    }
+    return false;
+  }
 
   async function submitMessage(textToSend) {
     const trimmed = textToSend.trim();
@@ -212,7 +252,6 @@ export default function App() {
 
     try {
       const result = await sendChat({
-        employee_id: employeeId,
         message: trimmed,
         history
       });
@@ -248,7 +287,9 @@ export default function App() {
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
-      setError(err.message || "Something went wrong. Please try again.");
+      if (!handleSessionExpired(err)) {
+        setError(err.message || "Something went wrong. Please try again.");
+      }
     } finally {
       setLoading(false);
     }
@@ -274,13 +315,25 @@ export default function App() {
   }
 
   async function handleConfirmClaim(claimId) {
-    const data = await confirmClaim(claimId, employeeId);
-    setClaimsById((prev) => ({ ...prev, [claimId]: data.claim }));
+    try {
+      const data = await confirmClaim(claimId);
+      setClaimsById((prev) => ({ ...prev, [claimId]: data.claim }));
+    } catch (err) {
+      if (!handleSessionExpired(err)) {
+        throw err;
+      }
+    }
   }
 
   async function handleCancelClaim(claimId) {
-    const data = await cancelClaim(claimId, employeeId);
-    setClaimsById((prev) => ({ ...prev, [claimId]: data.claim }));
+    try {
+      const data = await cancelClaim(claimId);
+      setClaimsById((prev) => ({ ...prev, [claimId]: data.claim }));
+    } catch (err) {
+      if (!handleSessionExpired(err)) {
+        throw err;
+      }
+    }
   }
 
   const charCount = input.length;
@@ -291,15 +344,17 @@ export default function App() {
     <div className="app-layout">
       <header className="app-header">
         <div className="header-left">
-          <button
-            type="button"
-            className="btn-menu"
-            aria-label="Toggle sidebar"
-            aria-expanded={sidebarOpen}
-            onClick={() => setSidebarOpen((prev) => !prev)}
-          >
-            Menu
-          </button>
+          {user && (
+            <button
+              type="button"
+              className="btn-menu"
+              aria-label="Toggle sidebar"
+              aria-expanded={sidebarOpen}
+              onClick={() => setSidebarOpen((prev) => !prev)}
+            >
+              Menu
+            </button>
+          )}
           <AppLogo />
           <h1>Northwind HR Policy Assistant</h1>
         </div>
@@ -307,6 +362,17 @@ export default function App() {
           <div className="status-badge" data-testid="mode-badge">
             {modeLabel}
           </div>
+          {user && (
+            <div className="user-pill" data-testid="user-badge">
+              <span>{user.name}</span>
+              <span className="role-tag">{user.role}</span>
+            </div>
+          )}
+          {user && (
+            <button type="button" className="btn-theme" onClick={handleLogout}>
+              Logout
+            </button>
+          )}
           <button
             type="button"
             className="btn-theme"
@@ -318,264 +384,310 @@ export default function App() {
         </div>
       </header>
 
-      <div className="workspace">
-        <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`} aria-label="Sidebar">
-          <div className="sidebar-section">
-            <label className="field-label" htmlFor="employee-select">
-              Employee
-            </label>
-            <select
-              id="employee-select"
-              aria-label="Employee"
-              value={employeeId}
-              onChange={(e) => setEmployeeId(e.target.value)}
+      {!authChecked ? (
+        <main className="login-page">
+          <div className="login-card">Loading session...</div>
+        </main>
+      ) : !user ? (
+        <main className="login-page">
+          <form className="login-card" onSubmit={handleLoginSubmit} aria-label="Sign in">
+            <h2>Sign in</h2>
+            <p className="login-subtitle">
+              Demo login for Northwind HR Policy Assistant (see README for demo accounts).
+            </p>
+
+            {apiDown && (
+              <div className="banner banner-error" role="alert">
+                Cannot reach the assistant API. Please check that the server is running.
+              </div>
+            )}
+
+            {loginError && (
+              <div className="banner banner-error" role="alert">
+                {loginError}
+              </div>
+            )}
+
+            <div className="login-field">
+              <label className="field-label" htmlFor="login-username">
+                Username
+              </label>
+              <input
+                id="login-username"
+                type="text"
+                autoComplete="username"
+                value={loginUsername}
+                onChange={(e) => setLoginUsername(e.target.value)}
+                disabled={loginBusy}
+                required
+              />
+            </div>
+
+            <div className="login-field">
+              <label className="field-label" htmlFor="login-password">
+                Password
+              </label>
+              <input
+                id="login-password"
+                type="password"
+                autoComplete="current-password"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                disabled={loginBusy}
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="btn-primary btn-full"
+              disabled={loginBusy || !loginUsername.trim() || !loginPassword}
+            >
+              {loginBusy ? "Signing in..." : "Sign in"}
+            </button>
+          </form>
+        </main>
+      ) : (
+        <div className="workspace">
+          <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`} aria-label="Sidebar">
+            <button
+              type="button"
+              className="btn-secondary btn-full"
+              onClick={handleNewChat}
               disabled={loading}
             >
-              {employees.map((emp) => (
-                <option key={emp.employee_id} value={emp.employee_id}>
-                  {emp.name} ({emp.employee_id})
-                </option>
-              ))}
-            </select>
-          </div>
+              New chat
+            </button>
 
-          <button
-            type="button"
-            className="btn-secondary btn-full"
-            onClick={handleNewChat}
-            disabled={loading}
-          >
-            New chat
-          </button>
-
-          <div className="sidebar-section">
-            <div className="field-label">Example questions</div>
-            <ul className="example-list">
-              {EXAMPLE_QUESTIONS.map((question) => (
-                <li key={question}>
-                  <button
-                    type="button"
-                    className="example-btn"
-                    disabled={loading}
-                    onClick={() => submitMessage(question)}
-                  >
-                    {question}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </aside>
-
-        <div className="main-area">
-          {apiDown && (
-            <div className="banner banner-error" role="alert">
-              Cannot reach the assistant API. Please check that the server is running.
-            </div>
-          )}
-
-          {ragUnavailable && !apiDown && (
-            <div className="banner banner-warning" role="status">
-              Policy search (RAG service) is currently unavailable.
-            </div>
-          )}
-
-          {error && (
-            <div className="banner banner-error" role="alert">
-              {error}
-            </div>
-          )}
-
-          <main className="chat-window" aria-label="Chat messages">
-            {messages.length === 0 && (
-              <div className="empty-state">
-                <h2>Welcome to the HR Policy Assistant</h2>
-                <p>
-                  Ask a policy question, check your leave balance, or draft an expense claim.
-                  Click an example below to start:
-                </p>
-                <div className="empty-examples">
-                  {EXAMPLE_QUESTIONS.map((question) => (
+            <div className="sidebar-section">
+              <div className="field-label">Example questions</div>
+              <ul className="example-list">
+                {EXAMPLE_QUESTIONS.map((question) => (
+                  <li key={question}>
                     <button
-                      key={`empty-${question}`}
                       type="button"
-                      className="example-chip"
+                      className="example-btn"
                       disabled={loading}
                       onClick={() => submitMessage(question)}
                     >
                       {question}
                     </button>
-                  ))}
-                </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </aside>
+
+          <div className="main-area">
+            {apiDown && (
+              <div className="banner banner-error" role="alert">
+                Cannot reach the assistant API. Please check that the server is running.
               </div>
             )}
 
-            {messages.map((msg) => {
-              const idk = msg.role === "assistant" && isIdkAnswer(msg.text);
-              const maxScore =
-                msg.sources?.length > 0
-                  ? Math.max(...msg.sources.map((s) => Number(s.score) || 0), 0)
-                  : 0;
+            {ragUnavailable && !apiDown && (
+              <div className="banner banner-warning" role="status">
+                Policy search (RAG service) is currently unavailable.
+              </div>
+            )}
 
-              return (
-                <article key={msg.id} className={`message message-${msg.role} message-fade-in`}>
-                  <div className="message-header">
-                    <span className="message-role">
-                      {msg.role === "user" ? "You" : "Assistant"}
-                    </span>
-                    <span className="message-time">{msg.timestamp}</span>
+            {error && (
+              <div className="banner banner-error" role="alert">
+                {error}
+              </div>
+            )}
+
+            <main className="chat-window" aria-label="Chat messages">
+              {messages.length === 0 && (
+                <div className="empty-state">
+                  <h2>Welcome to the HR Policy Assistant</h2>
+                  <p>
+                    Ask a policy question, check your leave balance, or draft an expense claim.
+                    Click an example below to start:
+                  </p>
+                  <div className="empty-examples">
+                    {EXAMPLE_QUESTIONS.map((question) => (
+                      <button
+                        key={`empty-${question}`}
+                        type="button"
+                        className="example-chip"
+                        disabled={loading}
+                        onClick={() => submitMessage(question)}
+                      >
+                        {question}
+                      </button>
+                    ))}
                   </div>
+                </div>
+              )}
 
-                  {/* Plain text rendering only — never use dangerouslySetInnerHTML */}
-                  <div className="message-text">{msg.text}</div>
+              {messages.map((msg) => {
+                const idk = msg.role === "assistant" && isIdkAnswer(msg.text);
+                const maxScore =
+                  msg.sources?.length > 0
+                    ? Math.max(...msg.sources.map((s) => Number(s.score) || 0), 0)
+                    : 0;
 
-                  {msg.role === "assistant" && msg.toolCalls?.length > 0 && (
-                    <div className="meta-row">
-                      <span className="meta-label">Tools used:</span>
-                      <ul className="tool-list">
-                        {msg.toolCalls.map((call, idx) => (
-                          <li key={`${msg.id}-tool-${idx}`} className="tool-pill">
-                            {call.name}
-                          </li>
-                        ))}
-                      </ul>
+                return (
+                  <article key={msg.id} className={`message message-${msg.role} message-fade-in`}>
+                    <div className="message-header">
+                      <span className="message-role">
+                        {msg.role === "user" ? "You" : "Assistant"}
+                      </span>
+                      <span className="message-time">{msg.timestamp}</span>
                     </div>
-                  )}
 
-                  {msg.role === "assistant" && idk && (
-                    <div className="meta-note">No matching policy found</div>
-                  )}
+                    {/* Plain text rendering only — never use dangerouslySetInnerHTML */}
+                    <div className="message-text">{msg.text}</div>
 
-                  {msg.role === "assistant" && !idk && msg.sources?.length > 0 && (
-                    <details className="collapsible-details">
-                      <summary>Sources ({msg.sources.length})</summary>
-                      <div className="source-cards">
-                        {msg.sources.map((src, idx) => {
-                          const scoreVal = Number(src.score) || 0;
-                          const pct = maxScore > 0 ? Math.round((scoreVal / maxScore) * 100) : 0;
-                          const snippet = truncateSnippet(src.text);
-                          return (
-                            <div key={`${msg.id}-src-${idx}`} className="source-card">
-                              <div className="source-card-header">
-                                <strong className="source-doc">{src.doc_id}</strong>
-                                <div className="score-bar-group">
-                                  <span className="score-label">similarity score</span>
-                                  <div
-                                    className="score-track"
-                                    role="progressbar"
-                                    aria-label="similarity score"
-                                    aria-valuenow={pct}
-                                    aria-valuemin={0}
-                                    aria-valuemax={100}
-                                  >
-                                    <div className="score-fill" style={{ width: `${pct}%` }} />
+                    {msg.role === "assistant" && msg.toolCalls?.length > 0 && (
+                      <div className="meta-row">
+                        <span className="meta-label">Tools used:</span>
+                        <ul className="tool-list">
+                          {msg.toolCalls.map((call, idx) => (
+                            <li key={`${msg.id}-tool-${idx}`} className="tool-pill">
+                              {call.name}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {msg.role === "assistant" && idk && (
+                      <div className="meta-note">No matching policy found</div>
+                    )}
+
+                    {msg.role === "assistant" && !idk && msg.sources?.length > 0 && (
+                      <details className="collapsible-details">
+                        <summary>Sources ({msg.sources.length})</summary>
+                        <div className="source-cards">
+                          {msg.sources.map((src, idx) => {
+                            const scoreVal = Number(src.score) || 0;
+                            const pct = maxScore > 0 ? Math.round((scoreVal / maxScore) * 100) : 0;
+                            const snippet = truncateSnippet(src.text);
+                            return (
+                              <div key={`${msg.id}-src-${idx}`} className="source-card">
+                                <div className="source-card-header">
+                                  <strong className="source-doc">{src.doc_id}</strong>
+                                  <div className="score-bar-group">
+                                    <span className="score-label">similarity score</span>
+                                    <div
+                                      className="score-track"
+                                      role="progressbar"
+                                      aria-label="similarity score"
+                                      aria-valuenow={pct}
+                                      aria-valuemin={0}
+                                      aria-valuemax={100}
+                                    >
+                                      <div className="score-fill" style={{ width: `${pct}%` }} />
+                                    </div>
                                   </div>
                                 </div>
+                                <p className="source-snippet">
+                                  {renderHighlightedSnippet(snippet, msg.questionText)}
+                                </p>
                               </div>
-                              <p className="source-snippet">
-                                {renderHighlightedSnippet(snippet, msg.questionText)}
-                              </p>
+                            );
+                          })}
+                        </div>
+                      </details>
+                    )}
+
+                    {msg.role === "assistant" && msg.trace?.length > 0 && (
+                      <details className="collapsible-details trace-details">
+                        <summary>Agent trace ({msg.trace.length})</summary>
+                        <div className="timeline">
+                          {msg.trace.map((item, idx) => (
+                            <div key={`${msg.id}-trace-${idx}`} className="timeline-node">
+                              <div className="timeline-icon">
+                                <ToolIcon tool={item.tool} />
+                              </div>
+                              <div className="timeline-body">
+                                <div className="timeline-title">
+                                  <strong>Step {item.step}</strong>: {item.tool}{" "}
+                                  <span className="timeline-duration">({item.duration_ms} ms)</span>
+                                </div>
+                                {item.employee_id_override &&
+                                  item.employee_id_override.model_asked !==
+                                    item.employee_id_override.server_used && (
+                                    <div className="override-badge">
+                                      server overrode employee_id: model asked{" "}
+                                      {item.employee_id_override.model_asked}, server used{" "}
+                                      {item.employee_id_override.server_used}
+                                    </div>
+                                  )}
+                                <div className="trace-meta">Args: {JSON.stringify(item.args)}</div>
+                                <div className="trace-meta">Result: {item.summary}</div>
+                              </div>
                             </div>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+
+                    {msg.role === "assistant" &&
+                      (msg.toolCalls || [])
+                        .filter((call) => call.name === "draft_expense_claim" && call.output?.claim_id)
+                        .map((call) => {
+                          const stored = claimsById[call.output.claim_id] || call.output;
+                          return (
+                            <ClaimCard
+                              key={stored.claim_id}
+                              claim={stored}
+                              onConfirm={handleConfirmClaim}
+                              onCancel={handleCancelClaim}
+                            />
                           );
                         })}
-                      </div>
-                    </details>
-                  )}
+                  </article>
+                );
+              })}
 
-                  {msg.role === "assistant" && msg.trace?.length > 0 && (
-                    <details className="collapsible-details trace-details">
-                      <summary>Agent trace ({msg.trace.length})</summary>
-                      <div className="timeline">
-                        {msg.trace.map((item, idx) => (
-                          <div key={`${msg.id}-trace-${idx}`} className="timeline-node">
-                            <div className="timeline-icon">
-                              <ToolIcon tool={item.tool} />
-                            </div>
-                            <div className="timeline-body">
-                              <div className="timeline-title">
-                                <strong>Step {item.step}</strong>: {item.tool}{" "}
-                                <span className="timeline-duration">({item.duration_ms} ms)</span>
-                              </div>
-                              {item.employee_id_override &&
-                                item.employee_id_override.model_asked !==
-                                  item.employee_id_override.server_used && (
-                                  <div className="override-badge">
-                                    server overrode employee_id: model asked{" "}
-                                    {item.employee_id_override.model_asked}, server used{" "}
-                                    {item.employee_id_override.server_used}
-                                  </div>
-                                )}
-                              <div className="trace-meta">Args: {JSON.stringify(item.args)}</div>
-                              <div className="trace-meta">Result: {item.summary}</div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </details>
-                  )}
+              {loading && (
+                <div className="skeleton-card" role="status" aria-label="Thinking">
+                  <div className="skeleton-line skeleton-short" />
+                  <div className="skeleton-line" />
+                  <div className="skeleton-line skeleton-medium" />
+                  <span className="sr-only">Thinking...</span>
+                </div>
+              )}
 
-                  {msg.role === "assistant" &&
-                    (msg.toolCalls || [])
-                      .filter((call) => call.name === "draft_expense_claim" && call.output?.claim_id)
-                      .map((call) => {
-                        const stored = claimsById[call.output.claim_id] || call.output;
-                        return (
-                          <ClaimCard
-                            key={stored.claim_id}
-                            claim={stored}
-                            onConfirm={handleConfirmClaim}
-                            onCancel={handleCancelClaim}
-                          />
-                        );
-                      })}
-                </article>
-              );
-            })}
+              <div ref={chatEndRef} />
+            </main>
 
-            {loading && (
-              <div className="skeleton-card" role="status" aria-label="Thinking">
-                <div className="skeleton-line skeleton-short" />
-                <div className="skeleton-line" />
-                <div className="skeleton-line skeleton-medium" />
-                <span className="sr-only">Thinking...</span>
+            <form className="chat-form" onSubmit={handleFormSubmit}>
+              <div className="input-wrapper">
+                <label className="sr-only" htmlFor="chat-input">
+                  Message
+                </label>
+                <textarea
+                  id="chat-input"
+                  aria-label="Message"
+                  rows={2}
+                  placeholder="Ask an HR policy question... (Enter to send, Shift+Enter for new line)"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  disabled={loading}
+                />
+                <div
+                  className={`char-counter ${overLimit ? "char-over" : nearLimit ? "char-near" : ""}`}
+                  data-testid="char-counter"
+                >
+                  {charCount} / {MAX_MESSAGE_CHARS}
+                </div>
               </div>
-            )}
-
-            <div ref={chatEndRef} />
-          </main>
-
-          <form className="chat-form" onSubmit={handleFormSubmit}>
-            <div className="input-wrapper">
-              <label className="sr-only" htmlFor="chat-input">
-                Message
-              </label>
-              <textarea
-                id="chat-input"
-                aria-label="Message"
-                rows={2}
-                placeholder="Ask an HR policy question... (Enter to send, Shift+Enter for new line)"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                disabled={loading}
-              />
-              <div
-                className={`char-counter ${overLimit ? "char-over" : nearLimit ? "char-near" : ""}`}
-                data-testid="char-counter"
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={loading || !input.trim() || overLimit}
               >
-                {charCount} / {MAX_MESSAGE_CHARS}
-              </div>
-            </div>
-            <button
-              type="submit"
-              className="btn-primary"
-              disabled={loading || !input.trim() || overLimit}
-            >
-              {loading ? "Sending..." : "Send"}
-            </button>
-          </form>
+                {loading ? "Sending..." : "Send"}
+              </button>
+            </form>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

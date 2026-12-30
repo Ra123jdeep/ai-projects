@@ -7,11 +7,7 @@ function validateChatBody(body) {
     return "Request body must be a JSON object.";
   }
 
-  const { employee_id, message, history } = body;
-
-  if (typeof employee_id !== "string" || !employee_id.trim()) {
-    return "employee_id must be a non-empty string.";
-  }
+  const { message, history } = body;
 
   if (typeof message !== "string" || !message.trim()) {
     return "message must be a non-empty string.";
@@ -40,18 +36,19 @@ function validateChatBody(body) {
   return null;
 }
 
-export function createChatRouter({ agentService }) {
+export function createChatRouter({ agentService, requireAuth }) {
   const router = Router();
 
-  router.post("/chat", async (req, res, next) => {
+  router.post("/chat", requireAuth, async (req, res, next) => {
     const validationError = validateChatBody(req.body);
     if (validationError) {
       return res.status(400).json({ error: validationError });
     }
 
     try {
+      // employee_id comes ONLY from the verified auth token, never from req.body.
       const result = await agentService.chat({
-        employee_id: req.body.employee_id.trim(),
+        employee_id: req.user.employee_id,
         message: req.body.message.trim(),
         history: req.body.history || []
       });
