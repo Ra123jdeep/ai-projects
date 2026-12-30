@@ -1,0 +1,86 @@
+[
+  {
+    "id": "emp-000",
+    "name": "Meera Iyer",
+    "title": "Chief Executive Officer",
+    "team": "Executive",
+    "manager_id": null
+  },
+  {
+    "id": "emp-010",
+    "name": "Vikram Sethi",
+    "title": "VP of Engineering",
+    "team": "Engineering",
+    "manager_id": "emp-000"
+  },
+  {
+    "id": "emp-011",
+    "name": "Neha Kapoor",
+    "title": "VP of Product & Design",
+    "team": "Design",
+    "manager_id": "emp-000"
+  },
+  {
+    "id": "emp-012",
+    "name": "Arjun Verma",
+    "title": "VP of Operations",
+    "team": "Operations",
+    "manager_id": "emp-000"
+  },
+  {
+    "id": "emp-020",
+    "name": "Kavita Joshi",
+    "title": "Engineering Manager",
+    "team": "Engineering",
+    "manager_id": "emp-010"
+  },
+  {
+    "id": "emp-021",
+    "name": "Siddharth Roy",
+    "title": "Design Lead",
+    "team": "Design",
+    "manager_id": "emp-011"
+  },
+  {
+    "id": "emp-001",
+    "name": "Asha Rao",
+    "title": "Senior Software Engineer",
+    "team": "Engineering",
+    "manager_id": "emp-020"
+  },
+  {
+    "id": "emp-022",
+    "name": "Devika Menon",
+    "title": "Software Engineer",
+    "team": "Engineering",
+    "manager_id": "emp-020"
+  },
+  {
+    "id": "emp-002",
+    "name": "Rohan Mehta",
+    "title": "Product Designer",
+    "team": "Design",
+    "manager_id": "emp-021"
+  },
+  {
+    "id": "emp-023",
+    "name": "Tanvi Kulkarni",
+    "title": "UX Researcher",
+    "team": "Design",
+    "manager_id": "emp-021"
+  },
+  {
+    "id": "emp-003",
+    "name": "Priya Nair",
+    "title": "Operations Specialist",
+    "team": "Operations",
+    "manager_id": "emp-012"
+  },
+  {
+    "id": "emp-admin",
+    "name": "HR Admin",
+    "title": "HR Operations Lead",
+    "team": "People",
+    "manager_id": "emp-012"
+  }
+]

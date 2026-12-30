@@ -70,6 +70,36 @@ export class OfflineLlmProvider extends LlmProvider {
       };
     }
 
+    // 2.5. Org chart intent (only new exact keywords; existing routes untouched).
+    if (/\bmy reporting chain\b|\breporting chain\b/.test(lower)) {
+      return {
+        id: "offline-call-1",
+        name: "get_org_info",
+        input: { query: "my_reporting_chain" }
+      };
+    }
+    if (/\bmy direct reports\b/.test(lower)) {
+      return {
+        id: "offline-call-1",
+        name: "get_org_info",
+        input: { query: "my_direct_reports" }
+      };
+    }
+    if (/\bmy team\b/.test(lower)) {
+      return {
+        id: "offline-call-1",
+        name: "get_org_info",
+        input: { query: "my_team" }
+      };
+    }
+    if (/\bmy manager\b|\bwho do i report to\b/.test(lower)) {
+      return {
+        id: "offline-call-1",
+        name: "get_org_info",
+        input: { query: "my_manager" }
+      };
+    }
+
     // 3. Default: search HR policy documents via rag-service.
     return {
       id: "offline-call-1",
@@ -114,6 +144,29 @@ export class OfflineLlmProvider extends LlmProvider {
 
       if (toolName === "draft_expense_claim") {
         return `Drafted expense claim ${data.claim_id} for ${data.amount} rupees (${data.category}). Status is '${data.status}' — please click Confirm in the UI to submit it.`;
+      }
+
+      if (toolName === "get_org_info") {
+        if (data.query === "my_manager") {
+          return data.manager
+            ? `Your manager is ${data.manager.name} (${data.manager.title}, ${data.manager.team}).`
+            : "You are at the top of the org chart and have no manager.";
+        }
+        if (data.query === "my_team") {
+          return data.members?.length
+            ? `Your team members are: ${data.members.map((m) => `${m.name} (${m.title})`).join(", ")}.`
+            : "You have no peers with the same manager.";
+        }
+        if (data.query === "my_direct_reports") {
+          return data.reports?.length
+            ? `Your direct reports are: ${data.reports.map((r) => `${r.name} (${r.title})`).join(", ")}.`
+            : "You have no direct reports.";
+        }
+        if (data.query === "my_reporting_chain") {
+          return data.chain?.length
+            ? `Your reporting chain is: ${data.chain.map((c) => `${c.name} (${c.title})`).join(" -> ")}.`
+            : "You are at the root of the org chart.";
+        }
       }
 
       if (toolName === "search_policies") {

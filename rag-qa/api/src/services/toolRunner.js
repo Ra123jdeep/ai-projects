@@ -1,7 +1,14 @@
+import { createOrgService } from "./orgService.js";
+
 /**
- * Executes the 3 agent tools by delegating to the service layer.
+ * Executes the 4 agent tools by delegating to the service layer.
  */
-export function createToolRunner({ ragClient, leaveService, claimService }) {
+export function createToolRunner({
+  ragClient,
+  leaveService,
+  claimService,
+  orgService = createOrgService()
+}) {
   return {
     async runTool(name, input = {}) {
       switch (name) {
@@ -18,6 +25,9 @@ export function createToolRunner({ ragClient, leaveService, claimService }) {
             category: input.category,
             description: input.description
           });
+
+        case "get_org_info":
+          return orgService.getOrgInfo(input.employee_id, input);
 
         default:
           throw new Error(`Unknown tool: ${name}`);

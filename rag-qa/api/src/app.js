@@ -14,6 +14,7 @@ import { createAuthService, DEFAULT_SESSION_TTL_SECONDS } from "./services/authS
 import { createClaimService } from "./services/claimService.js";
 import { createDailyCapTracker } from "./services/dailyCap.js";
 import { createLeaveService } from "./services/leaveService.js";
+import { createOrgService } from "./services/orgService.js";
 import { createRagClient } from "./services/ragClient.js";
 import { createToolRunner } from "./services/toolRunner.js";
 
@@ -22,6 +23,7 @@ export function createApp({
   ragClient = createRagClient(),
   leaveService = createLeaveService(),
   claimService = createClaimService(),
+  orgService = createOrgService(),
   analyticsStore = createAnalyticsStore(),
   corsOrigin = process.env.WEB_ORIGIN || "http://localhost:5173",
   rateLimitMaxPerMin = Number(process.env.RATE_LIMIT_MAX_PER_MIN) || 60,
@@ -61,7 +63,7 @@ export function createApp({
   });
   const { requireAuth, requireRole } = createAuthMiddleware({ authService });
 
-  const toolRunner = createToolRunner({ ragClient, leaveService, claimService });
+  const toolRunner = createToolRunner({ ragClient, leaveService, claimService, orgService });
   const dailyCap = createDailyCapTracker({ maxCallsPerDay: dailyModelCallCap });
   const agentService = createAgentService({ llmProvider, toolRunner, dailyCap });
 

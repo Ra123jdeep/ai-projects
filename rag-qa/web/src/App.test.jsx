@@ -464,4 +464,71 @@ describe("HR Policy Assistant UI", () => {
     expect(screen.getByRole("img", { name: "Questions per day line chart" })).toBeInTheDocument();
     expect(screen.getByText("+3 / -1")).toBeInTheDocument();
   });
+
+  it("renders OrgCard for reporting chain and team list, and supports org example questions", async () => {
+    mockFetchSequence(
+      authenticatedHandlers([
+        {
+          match: (url, opts) =>
+            url.endsWith("/chat") && JSON.parse(opts.body).message === "Who is my manager?",
+          body: {
+            answer: "Your reporting chain is Kavita Joshi -> Vikram Sethi -> Meera Iyer.",
+            sources: [],
+            tool_calls: [
+              {
+                name: "get_org_info",
+                input: { query: "my_reporting_chain", employee_id: "emp-001" },
+                output: {
+                  query: "my_reporting_chain",
+                  chain: [
+                    { name: "Kavita Joshi", title: "Engineering Manager" },
+                    { name: "Vikram Sethi", title: "VP of Engineering" },
+                    { name: "Meera Iyer", title: "Chief Executive Officer" }
+                  ]
+                }
+              }
+            ],
+            offline: true
+          }
+        },
+        {
+          match: (url, opts) =>
+            url.endsWith("/chat") && JSON.parse(opts.body).message === "Who is on my team?",
+          body: {
+            answer: "Your team members are Devika Menon.",
+            sources: [],
+            tool_calls: [
+              {
+                name: "get_org_info",
+                input: { query: "my_team", employee_id: "emp-001" },
+                output: {
+                  query: "my_team",
+                  members: [{ name: "Devika Menon", title: "Software Engineer" }]
+                }
+              }
+            ],
+            offline: true
+          }
+        }
+      ])
+    );
+
+    render(<App />);
+    await screen.findByTestId("user-badge");
+
+    const mgrButtons = screen.getAllByRole("button", { name: "Who is my manager?" });
+    fireEvent.click(mgrButtons[0]);
+
+    const chainCard = await screen.findByTestId("org-card-my_reporting_chain");
+    expect(chainCard).toHaveTextContent("My Reporting Chain");
+    expect(chainCard).toHaveTextContent("Kavita Joshi");
+    expect(chainCard).toHaveTextContent("Meera Iyer");
+
+    const teamButtons = screen.getAllByRole("button", { name: "Who is on my team?" });
+    fireEvent.click(teamButtons[0]);
+
+    const teamCard = await screen.findByTestId("org-card-my_team");
+    expect(teamCard).toHaveTextContent("My Team");
+    expect(teamCard).toHaveTextContent("Devika Menon");
+  });
 });

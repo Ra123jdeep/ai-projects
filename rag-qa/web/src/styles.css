@@ -851,6 +851,38 @@ body {
   margin-top: 4px;
 }
 
+.org-card {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 0.85rem;
+}
+
+.org-card-title {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.org-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.org-chain {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.org-empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
 /* Skeleton loading placeholder */
 @keyframes pulse {
   0%, 100% {

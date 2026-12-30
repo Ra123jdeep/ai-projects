@@ -11,6 +11,7 @@ import {
 } from "./api.js";
 import { AnalyticsPanel } from "./components/AnalyticsPanel.jsx";
 import { ClaimCard } from "./components/ClaimCard.jsx";
+import { OrgCard } from "./components/OrgCard.jsx";
 
 export const MAX_MESSAGE_CHARS = 1000;
 const THEME_STORAGE_KEY = "hr-assistant-theme";
@@ -20,7 +21,9 @@ export const EXAMPLE_QUESTIONS = [
   "How many days of paid annual leave do full-time employees receive?",
   "How much leave do I have?",
   "Draft an expense claim of 3500 rupees for a hotel stay",
-  "Does the company cover dental braces?"
+  "Does the company cover dental braces?",
+  "Who is my manager?",
+  "Who is on my team?"
 ];
 
 const STOP_WORDS = new Set([
@@ -675,6 +678,13 @@ export default function App() {
                         </div>
                       </details>
                     )}
+
+                    {msg.role === "assistant" &&
+                      (msg.toolCalls || [])
+                        .filter((call) => call.name === "get_org_info" && call.output && !call.output.error)
+                        .map((call, idx) => (
+                          <OrgCard key={`${msg.id}-org-${idx}`} data={call.output} />
+                        ))}
 
                     {msg.role === "assistant" &&
                       (msg.toolCalls || [])

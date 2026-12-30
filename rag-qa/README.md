@@ -10,7 +10,8 @@ A full-stack HR Policy Assistant built on top of `rag-qa`. Employees can ask HR 
 ## Architecture
 
 - **`rag-service/` (Python 3.12, FastAPI)**: Retrieval-Augmented Generation service (`GET /health`, `POST /ask`) using TF-IDF + FAISS over the synthetic HR docs.
-- **`api/` (Node.js 20, Express)**: Main backend running a max-5-step tool-calling agent loop (`search_policies`, `get_leave_balance`, `draft_expense_claim`), input validation, per-IP rate limiting, daily model-call cap, and claim confirmation/cancellation endpoints. Controlled by `LLM_PROVIDER` (`offline` | `anthropic` | `gemini`) and `LLM_MODEL` (defaults to `anthropic` if `ANTHROPIC_API_KEY` is set, otherwise the offline keyword router).
+- **`api/` (Node.js 20, Express)**: Main backend running a max-5-step tool-calling agent loop (`search_policies`, `get_leave_balance`, `draft_expense_claim`, `get_org_info`), input validation, per-IP rate limiting, daily model-call cap, and claim confirmation/cancellation endpoints. Controlled by `LLM_PROVIDER` (`offline` | `anthropic` | `gemini`) and `LLM_MODEL` (defaults to `anthropic` if `ANTHROPIC_API_KEY` is set, otherwise the offline keyword router).
+  - **`get_org_info` (People Graph lite)**: Reads `api/data/people.json` (validated on startup: 1 root, no cycles, no duplicate IDs) and supports only `my_manager`, `my_team`, `my_direct_reports`, and `my_reporting_chain` for the logged-in employee (no name lookup; never returns other people's IDs, salary, or leave data).
 - **`web/` (React + Vite)**: Plain-text chat UI with employee selector, cited sources, tool-call badges, offline/RAG-unavailable banners, and a server-backed claim confirmation card.
 
 ## Quick Start (Local)
@@ -91,6 +92,7 @@ Results are saved to `api/results/eval_<mode>_<date>.json`. Held-out cases can b
 
 ## Limits
 
+- **Small synthetic People Graph**: `api/data/people.json` is a 12-person synthetic file, has no name lookup by design, and is not a real People Graph.
 - **Statistically meaningless demo analytics**: The HR-admin analytics numbers come from a small demo SQLite database and mean nothing statistically.
 - **Demo-level auth, not production security**: Uses static synthetic users (`api/data/users.json`) and short-lived `httpOnly` HMAC-SHA256 cookies; missing password reset, MFA, token revocation, and HTTPS/TLS handling (`Secure` cookie termination).
 - **Synthetic data only**: Uses 6 short synthetic HR text files and 3 fake employees in JSON, with claims stored in memory (lost on restart).
