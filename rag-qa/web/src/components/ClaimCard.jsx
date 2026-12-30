@@ -6,8 +6,19 @@ const STATUS_LABELS = {
   cancelled: "Cancelled"
 };
 
+function formatServerTimestamp(claim) {
+  const raw = claim.submitted_at || claim.created_at;
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  return parsed.toLocaleString([], {
+    dateStyle: "medium",
+    timeStyle: "short"
+  });
+}
+
 /**
- * Displays a drafted expense claim using ONLY the server's stored draft object
+ * Receipt-style expense claim card using ONLY the server's stored draft object
  * (from tool_calls output), never from the model's reply text.
  */
 export function ClaimCard({ claim, onConfirm, onCancel }) {
@@ -16,6 +27,7 @@ export function ClaimCard({ claim, onConfirm, onCancel }) {
 
   const isDraft = claim.status === "draft";
   const statusLabel = STATUS_LABELS[claim.status] || claim.status;
+  const formattedTime = formatServerTimestamp(claim);
 
   async function handleAction(actionFn) {
     setBusy(true);
@@ -30,28 +42,32 @@ export function ClaimCard({ claim, onConfirm, onCancel }) {
   }
 
   return (
-    <div className="claim-card" data-testid={`claim-card-${claim.claim_id}`}>
-      <div className="claim-header">
-        <strong>Expense Claim</strong>
+    <div className="claim-receipt" data-testid={`claim-card-${claim.claim_id}`}>
+      <div className="receipt-header">
+        <div>
+          <div className="receipt-title">Expense Claim Receipt</div>
+          <div className="receipt-id">{claim.claim_id}</div>
+        </div>
         <span className={`claim-status status-${claim.status}`}>{statusLabel}</span>
       </div>
-      <dl className="claim-details">
-        <div>
-          <dt>Claim ID</dt>
-          <dd>{claim.claim_id}</dd>
-        </div>
-        <div>
-          <dt>Amount</dt>
-          <dd>{claim.amount} rupees</dd>
-        </div>
-        <div>
+
+      <div className="receipt-amount">{claim.amount} rupees</div>
+
+      <dl className="receipt-details">
+        <div className="receipt-row">
           <dt>Category</dt>
           <dd>{claim.category}</dd>
         </div>
-        <div>
+        <div className="receipt-row">
           <dt>Description</dt>
           <dd>{claim.description}</dd>
         </div>
+        {formattedTime && (
+          <div className="receipt-row">
+            <dt>{claim.submitted_at ? "Submitted" : "Created"}</dt>
+            <dd>{formattedTime}</dd>
+          </div>
+        )}
       </dl>
 
       {error && (
