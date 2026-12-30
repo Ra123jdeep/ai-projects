@@ -18,7 +18,13 @@ class TfidfEmbedder:
 
 class SentenceTransformerEmbedder:
     def __init__(self, model="all-MiniLM-L6-v2"):
-        from sentence_transformers import SentenceTransformer
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ImportError as exc:
+            raise ImportError(
+                "sentence-transformers is required for 'st:' and 'hybrid:' embedders. "
+                "Install it with: pip install sentence-transformers"
+            ) from exc
         self.model = SentenceTransformer(model)
         self.name = f"st:{model}"
 

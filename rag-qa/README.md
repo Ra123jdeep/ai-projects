@@ -75,6 +75,15 @@ Results are saved to `api/results/eval_<mode>_<date>.json`. Held-out cases can b
 | Offline (`--offline`) | `offline-router` | TODO | TODO | TODO | TODO | TODO | Keyword router baseline, NOT an LLM measurement |
 | Live (`--live`) | TODO (e.g. `gemini-2.5-flash` or `claude-sonnet-4-20250514`) | TODO | TODO | TODO | TODO | TODO | Free-tier limits apply; run with `EVAL_DELAY_MS` |
 
+### Retrieval Comparison (`chunk_size=60`, `overlap=15`)
+
+| Embedder | English (`n=18`) hit@1 / hit@3 / MRR | `nat` (`n=7`) hit@1 / hit@3 / MRR | Notes |
+| --- | --- | --- | --- |
+| `tfidf` | `18/18` / `18/18` / `1.000` | `3/7` / `5/7` / `0.576` | Offline default |
+| `st:all-MiniLM-L6-v2` | TODO | TODO | Requires `sentence-transformers` + internet |
+| `st:paraphrase-multilingual-MiniLM-L12-v2` | TODO | TODO | Requires `sentence-transformers` + internet |
+| `hybrid:paraphrase-multilingual-MiniLM-L12-v2` | TODO | TODO | RRF (`k=60`) combining `tfidf` + `st:` |
+
 ## Analytics & Feedback Storage
 
 - **Data stored** (`api/data/analytics/events.db`, configurable via `ANALYTICS_DB_PATH`): `id`, `timestamp`, `employee_id`, `tools_used` (comma-separated tool names), `answered_idk` (`0`/`1`), `model_busy` (`0`/`1`), `latency_ms`, and `rating` (`null`, `1`, or `-1`).
