@@ -8,11 +8,13 @@ import { createAuthRouter } from "./routes/auth.js";
 import { createChatRouter } from "./routes/chat.js";
 import { createClaimsRouter } from "./routes/claims.js";
 import { createFeedbackRouter } from "./routes/feedback.js";
+import { createLeaveRouter } from "./routes/leave.js";
 import { createAgentService } from "./services/agentService.js";
 import { createAnalyticsStore } from "./services/analyticsStore.js";
 import { createAuthService, DEFAULT_SESSION_TTL_SECONDS } from "./services/authService.js";
 import { createClaimService } from "./services/claimService.js";
 import { createDailyCapTracker } from "./services/dailyCap.js";
+import { createLeaveRequestService } from "./services/leaveRequestService.js";
 import { createLeaveService } from "./services/leaveService.js";
 import { createOrgService } from "./services/orgService.js";
 import { createRagClient } from "./services/ragClient.js";
@@ -24,6 +26,7 @@ export function createApp({
   leaveService = createLeaveService(),
   claimService = createClaimService(),
   orgService = createOrgService(),
+  leaveRequestService = createLeaveRequestService({ leaveService, orgService }),
   analyticsStore = createAnalyticsStore(),
   corsOrigin = process.env.WEB_ORIGIN || "http://localhost:5173",
   rateLimitMaxPerMin = Number(process.env.RATE_LIMIT_MAX_PER_MIN) || 60,
@@ -63,7 +66,13 @@ export function createApp({
   });
   const { requireAuth, requireRole } = createAuthMiddleware({ authService });
 
-  const toolRunner = createToolRunner({ ragClient, leaveService, claimService, orgService });
+  const toolRunner = createToolRunner({
+    ragClient,
+    leaveService,
+    claimService,
+    orgService,
+    leaveRequestService
+  });
   const dailyCap = createDailyCapTracker({ maxCallsPerDay: dailyModelCallCap });
   const agentService = createAgentService({ llmProvider, toolRunner, dailyCap });
 
@@ -89,6 +98,7 @@ export function createApp({
   app.use("/chat", requireAuth, createIpRateLimiter({ maxRequests: rateLimitMaxPerMin }));
   app.use(createChatRouter({ agentService, requireAuth, analyticsStore }));
   app.use(createClaimsRouter({ claimService, requireAuth }));
+  app.use(createLeaveRouter({ leaveRequestService, requireAuth }));
   app.use(createFeedbackRouter({ analyticsStore, requireAuth }));
 
   // eslint-disable-next-line no-unused-vars

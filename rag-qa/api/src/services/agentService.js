@@ -37,7 +37,8 @@ function bindEmployeeId(toolName, rawInput, employeeId) {
   if (
     toolName === "get_leave_balance" ||
     toolName === "draft_expense_claim" ||
-    toolName === "get_org_info"
+    toolName === "get_org_info" ||
+    toolName === "draft_leave_request"
   ) {
     safeInput.employee_id = employeeId;
   }
@@ -71,6 +72,9 @@ function summarizeToolResult(toolName, output, isError) {
     if (output.query === "my_reporting_chain") {
       return `Returned ${output.chain?.length ?? 0} level(s) in reporting chain`;
     }
+  }
+  if (toolName === "draft_leave_request") {
+    return `Drafted ${output.id} (${output.days} ${output.leave_type} day(s), status=${output.status})`;
   }
   return "Completed";
 }
@@ -186,7 +190,8 @@ export function createAgentService({
           if (
             (call.name === "get_leave_balance" ||
               call.name === "draft_expense_claim" ||
-              call.name === "get_org_info") &&
+              call.name === "get_org_info" ||
+              call.name === "draft_leave_request") &&
             modelAskedId &&
             modelAskedId !== employee_id
           ) {

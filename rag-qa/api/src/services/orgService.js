@@ -98,6 +98,15 @@ export function createOrgService({
   }
 
   return {
+    getPersonById(id) {
+      const p = byId.get(id);
+      return p ? { ...p } : null;
+    },
+
+    hasDirectReports(id) {
+      return people.some((p) => p.manager_id === id);
+    },
+
     getOrgInfo(callerEmployeeId, input = {}) {
       if (!input || typeof input !== "object" || Array.isArray(input)) {
         throw new OrgError(400, "get_org_info input must be an object.");

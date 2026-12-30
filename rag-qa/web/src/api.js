@@ -100,3 +100,17 @@ export function submitFeedback(event_id, rating) {
 export function fetchAdminAnalytics() {
   return requestJson("/admin/analytics");
 }
+
+export function submitLeaveRequest(id) {
+  return requestJson(`/leave/${encodeURIComponent(id)}/submit`, {
+    method: "POST",
+    body: JSON.stringify({})
+  });
+}
+
+export function cancelLeaveRequest(id) {
+  return requestJson(`/leave/${encodeURIComponent(id)}/cancel`, {
+    method: "POST",
+    body: JSON.stringify({})
+  });
+}

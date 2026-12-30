@@ -37,7 +37,25 @@ export class OfflineLlmProvider extends LlmProvider {
   _routeByKeywords(text, employeeId) {
     const lower = text.toLowerCase();
 
-    // 1. Leave balance intent (personal balance, not general leave policy).
+    // 1. Leave request drafting intent (new explicit phrase; does not affect leave balance or existing routes).
+    const isLeaveDraft =
+      /\b(draft leave|leave request|request leave|apply for leave)\b/.test(lower);
+    if (isLeaveDraft) {
+      const dates = text.match(/\d{4}-\d{2}-\d{2}/g) || [];
+      const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      return {
+        id: "offline-call-1",
+        name: "draft_leave_request",
+        input: {
+          start_date: dates[0] || tomorrow,
+          end_date: dates[1] || dates[0] || tomorrow,
+          leave_type: /\bsick\b/.test(lower) ? "sick" : "annual",
+          reason: text.slice(0, 200)
+        }
+      };
+    }
+
+    // 1b. Leave balance intent (personal balance, not general leave policy).
     const isBalanceQuery =
       /\b(my|i have|remaining|balance|left)\b/.test(lower) && /\bleave\b/.test(lower);
     if (isBalanceQuery) {
@@ -167,6 +185,10 @@ export class OfflineLlmProvider extends LlmProvider {
             ? `Your reporting chain is: ${data.chain.map((c) => `${c.name} (${c.title})`).join(" -> ")}.`
             : "You are at the root of the org chart.";
         }
+      }
+
+      if (toolName === "draft_leave_request") {
+        return `Drafted leave request ${data.id} (${data.start_date} to ${data.end_date}, ${data.days} ${data.leave_type} day(s)). Status is '${data.status}' — click Submit in the UI to send to your manager.`;
       }
 
       if (toolName === "search_policies") {

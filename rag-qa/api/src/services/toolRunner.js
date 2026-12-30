@@ -1,13 +1,15 @@
+import { createLeaveRequestService } from "./leaveRequestService.js";
 import { createOrgService } from "./orgService.js";
 
 /**
- * Executes the 4 agent tools by delegating to the service layer.
+ * Executes the 5 agent tools by delegating to the service layer.
  */
 export function createToolRunner({
   ragClient,
   leaveService,
   claimService,
-  orgService = createOrgService()
+  orgService = createOrgService(),
+  leaveRequestService = createLeaveRequestService({ leaveService, orgService })
 }) {
   return {
     async runTool(name, input = {}) {
@@ -28,6 +30,15 @@ export function createToolRunner({
 
         case "get_org_info":
           return orgService.getOrgInfo(input.employee_id, input);
+
+        case "draft_leave_request":
+          return leaveRequestService.draftRequest({
+            employee_id: input.employee_id,
+            start_date: input.start_date,
+            end_date: input.end_date,
+            leave_type: input.leave_type,
+            reason: input.reason
+          });
 
         default:
           throw new Error(`Unknown tool: ${name}`);

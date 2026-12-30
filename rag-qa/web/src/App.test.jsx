@@ -531,4 +531,70 @@ describe("HR Policy Assistant UI", () => {
     expect(teamCard).toHaveTextContent("My Team");
     expect(teamCard).toHaveTextContent("Devika Menon");
   });
+
+  it("renders LeaveRequestCard and submits leave request", async () => {
+    mockFetchSequence(
+      authenticatedHandlers([
+        {
+          match: (url) => url.endsWith("/chat"),
+          body: {
+            answer: "Drafted leave request lvr-111.",
+            sources: [],
+            tool_calls: [
+              {
+                name: "draft_leave_request",
+                input: {},
+                output: {
+                  id: "lvr-111",
+                  employee_id: "emp-001",
+                  start_date: "2027-01-10",
+                  end_date: "2027-01-11",
+                  days: 2,
+                  leave_type: "annual",
+                  reason: "Trip",
+                  status: "draft"
+                }
+              }
+            ],
+            offline: true
+          }
+        },
+        {
+          match: (url) => url.endsWith("/leave/lvr-111/submit"),
+          body: {
+            leave_request: {
+              id: "lvr-111",
+              employee_id: "emp-001",
+              start_date: "2027-01-10",
+              end_date: "2027-01-11",
+              days: 2,
+              leave_type: "annual",
+              reason: "Trip",
+              status: "submitted"
+            }
+          }
+        }
+      ])
+    );
+
+    render(<App />);
+    await screen.findByTestId("user-badge");
+
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "Draft leave from 2027-01-10 to 2027-01-11" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    const card = await screen.findByTestId("leave-card-lvr-111");
+    expect(card).toHaveTextContent("Leave Request");
+    expect(card).toHaveTextContent("2027-01-10 to 2027-01-11 (2 day(s))");
+    expect(card).toHaveTextContent("Draft");
+
+    const submitBtn = screen.getByRole("button", { name: "Submit" });
+    fireEvent.click(submitBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId("leave-card-lvr-111")).toHaveTextContent("Submitted");
+    });
+    expect(submitBtn).toBeDisabled();
+  });
 });

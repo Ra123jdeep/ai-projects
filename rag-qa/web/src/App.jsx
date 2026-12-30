@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import {
   cancelClaim,
+  cancelLeaveRequest,
   confirmClaim,
   fetchHealth,
   fetchMe,
   login,
   logout,
   sendChat,
-  submitFeedback
+  submitFeedback,
+  submitLeaveRequest
 } from "./api.js";
 import { AnalyticsPanel } from "./components/AnalyticsPanel.jsx";
 import { ClaimCard } from "./components/ClaimCard.jsx";
+import { LeaveRequestCard } from "./components/LeaveRequestCard.jsx";
 import { OrgCard } from "./components/OrgCard.jsx";
 
 export const MAX_MESSAGE_CHARS = 1000;
@@ -136,6 +139,7 @@ export default function App() {
   const [ragUnavailable, setRagUnavailable] = useState(false);
   const [modeLabel, setModeLabel] = useState("Checking status...");
   const [claimsById, setClaimsById] = useState({});
+  const [leaveRequestsById, setLeaveRequestsById] = useState({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("chat");
   const [feedbackByEventId, setFeedbackByEventId] = useState({});
@@ -279,13 +283,20 @@ export default function App() {
       }
 
       const newClaims = {};
+      const newLeaveReqs = {};
       for (const call of result.tool_calls || []) {
         if (call.name === "draft_expense_claim" && call.output?.claim_id) {
           newClaims[call.output.claim_id] = call.output;
         }
+        if (call.name === "draft_leave_request" && call.output?.id) {
+          newLeaveReqs[call.output.id] = call.output;
+        }
       }
       if (Object.keys(newClaims).length > 0) {
         setClaimsById((prev) => ({ ...prev, ...newClaims }));
+      }
+      if (Object.keys(newLeaveReqs).length > 0) {
+        setLeaveRequestsById((prev) => ({ ...prev, ...newLeaveReqs }));
       }
 
       const assistantMsg = {
@@ -343,6 +354,28 @@ export default function App() {
     try {
       const data = await cancelClaim(claimId);
       setClaimsById((prev) => ({ ...prev, [claimId]: data.claim }));
+    } catch (err) {
+      if (!handleSessionExpired(err)) {
+        throw err;
+      }
+    }
+  }
+
+  async function handleSubmitLeave(reqId) {
+    try {
+      const data = await submitLeaveRequest(reqId);
+      setLeaveRequestsById((prev) => ({ ...prev, [reqId]: data.leave_request }));
+    } catch (err) {
+      if (!handleSessionExpired(err)) {
+        throw err;
+      }
+    }
+  }
+
+  async function handleCancelLeave(reqId) {
+    try {
+      const data = await cancelLeaveRequest(reqId);
+      setLeaveRequestsById((prev) => ({ ...prev, [reqId]: data.leave_request }));
     } catch (err) {
       if (!handleSessionExpired(err)) {
         throw err;
@@ -685,6 +718,21 @@ export default function App() {
                         .map((call, idx) => (
                           <OrgCard key={`${msg.id}-org-${idx}`} data={call.output} />
                         ))}
+
+                    {msg.role === "assistant" &&
+                      (msg.toolCalls || [])
+                        .filter((call) => call.name === "draft_leave_request" && call.output?.id)
+                        .map((call) => {
+                          const stored = leaveRequestsById[call.output.id] || call.output;
+                          return (
+                            <LeaveRequestCard
+                              key={stored.id}
+                              request={stored}
+                              onSubmit={handleSubmitLeave}
+                              onCancel={handleCancelLeave}
+                            />
+                          );
+                        })}
 
                     {msg.role === "assistant" &&
                       (msg.toolCalls || [])
