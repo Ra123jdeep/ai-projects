@@ -1,35 +1,43 @@
 :root {
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --bg: #f8fafc;
+  --accent: #c2410c;
+  --accent-hover: #9a3412;
+  --accent-soft: rgba(194, 65, 12, 0.1);
+  --bg: #faf7f2;
+  --dot-color: rgba(120, 113, 108, 0.18);
   --surface: #ffffff;
-  --surface-alt: #f1f5f9;
-  --border: #e2e8f0;
-  --text: #0f172a;
-  --muted: #475569;
-  --user-bubble: #dbeafe;
-  --badge-bg: #eff6ff;
-  --badge-text: #1e40af;
-  --badge-border: #bfdbfe;
-  --highlight-bg: #fef08a;
-  --highlight-text: #0f172a;
+  --surface-alt: #f3ede3;
+  --border: #e5ddd0;
+  --text: #1c1917;
+  --muted: #57534e;
+  --user-bubble: #fff1eb;
+  --user-border: #fdba74;
+  --badge-bg: #fff7ed;
+  --badge-text: #9a3412;
+  --badge-border: #fed7aa;
+  --highlight-bg: #fde68a;
+  --highlight-text: #1c1917;
+  --shadow-card: 0 2px 10px rgba(28, 25, 23, 0.05);
 }
 
 [data-theme="dark"] {
-  --accent: #3b82f6;
-  --accent-hover: #60a5fa;
-  --bg: #0f172a;
-  --surface: #1e293b;
-  --surface-alt: #283548;
-  --border: #334155;
-  --text: #f1f5f9;
-  --muted: #cbd5e1;
-  --user-bubble: #1e3a8a;
-  --badge-bg: #1e3a8a;
-  --badge-text: #dbeafe;
-  --badge-border: #3b82f6;
+  --accent: #f97316;
+  --accent-hover: #fb923c;
+  --accent-soft: rgba(249, 115, 22, 0.14);
+  --bg: #0d1117;
+  --dot-color: rgba(148, 163, 184, 0.12);
+  --surface: #161b22;
+  --surface-alt: #21262d;
+  --border: #30363d;
+  --text: #f0f6fc;
+  --muted: #9ca3af;
+  --user-bubble: #2a1810;
+  --user-border: #9a3412;
+  --badge-bg: #2a1810;
+  --badge-text: #fed7aa;
+  --badge-border: #9a3412;
   --highlight-bg: #854d0e;
   --highlight-text: #fef9c3;
+  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.32);
 }
 
 * {
@@ -1068,4 +1076,121 @@ button:disabled {
 .download-note {
   font-size: 0.75rem;
   color: var(--muted);
+}
+
+/* Editorial Ledger Visual Identity */
+.app-header {
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+.app-header h1 {
+  letter-spacing: -0.02em;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+}
+
+.status-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.chat-messages {
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.login-page {
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.login-card {
+  border-top: 4px solid var(--accent);
+  box-shadow: var(--shadow-card);
+}
+
+.message-card {
+  box-shadow: var(--shadow-card);
+}
+
+.message-user {
+  background: var(--user-bubble);
+  border-color: var(--user-border);
+  border-radius: 16px 16px 3px 16px;
+}
+
+.message-assistant {
+  border-left: 3px solid var(--accent);
+  border-radius: 4px 14px 14px 14px;
+}
+
+.message-meta strong {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.message-time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+}
+
+.example-btn {
+  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.example-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.chat-form {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -4px 18px rgba(28, 25, 23, 0.04);
+}
+
+.chat-form textarea {
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.chat-form textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.char-counter {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.empty-state {
+  border: 1px dashed var(--border);
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 28px 24px;
+  box-shadow: var(--shadow-card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .example-btn {
+    transition: none;
+  }
+  .example-btn:hover:not(:disabled) {
+    transform: none;
+  }
 }

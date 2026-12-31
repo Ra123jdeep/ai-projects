@@ -116,8 +116,12 @@ function ToolIcon({ tool }) {
 function AppLogo() {
   return (
     <svg className="app-logo" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="#2563eb" />
-      <path d="M9 11h14M9 16h10M9 21h7" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+      <rect width="32" height="32" rx="8" fill="#c2410c" />
+      <path
+        d="M16 6.5l2.8 6.7 6.7 2.8-6.7 2.8L16 25.5l-2.8-6.7-6.7-2.8 6.7-2.8L16 6.5z"
+        fill="#faf7f2"
+      />
+      <circle cx="16" cy="16" r="2.2" fill="#c2410c" />
     </svg>
   );
 }
