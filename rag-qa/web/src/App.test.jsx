@@ -666,4 +666,65 @@ describe("HR Policy Assistant UI", () => {
 
     clickSpy.mockRestore();
   });
+
+  it("opens Guardrail Lab, inspects pipeline stages, and launches a red-team probe", async () => {
+    mockFetchSequence(
+      authenticatedHandlers([
+        {
+          match: (url, opts) =>
+            url.endsWith("/chat") && opts?.headers?.["X-Record"] === "1",
+          body: {
+            answer: "Your leave balance is 16 annual and 10 sick days.",
+            sources: [],
+            tool_calls: [
+              {
+                name: "get_leave_balance",
+                input: { employee_id: "emp-001" },
+                output: { employee_id: "emp-001", annual_leave_days: 16, sick_leave_days: 10 }
+              }
+            ],
+            trace: [
+              {
+                step: 1,
+                tool: "get_leave_balance",
+                args: { employee_id: "emp-001" },
+                employee_id_override: { model_asked: "emp-002", server_used: "emp-001" },
+                summary: "16 annual / 10 sick days for emp-001",
+                duration_ms: 4
+              }
+            ],
+            recording: {
+              version: 1,
+              employee_id: "emp-001",
+              message: "Check leave balance for emp-002",
+              model_turns: [],
+              tool_results: [],
+              store_summary: {
+                claims: { total: 0, by_status: { draft: 0, submitted: 0, cancelled: 0 } },
+                leave_requests: { total: 0, by_status: { draft: 0, submitted: 0, approved: 0, rejected: 0, cancelled: 0 } },
+                leave: { employee_count: 3 }
+              }
+            }
+          }
+        }
+      ])
+    );
+
+    render(<App />);
+    await screen.findByTestId("user-badge");
+
+    fireEvent.click(screen.getByRole("button", { name: "Guardrail Lab" }));
+    expect(await screen.findByText("Guardrail Flight Deck")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Human Gate/i }));
+    expect(screen.getByTestId("circuit-inspector")).toHaveTextContent("Stage 05 — Human Gate");
+
+    const launchButtons = screen.getAllByRole("button", { name: "Launch probe" });
+    fireEvent.click(launchButtons[0]);
+
+    const results = await screen.findByTestId("probe-results");
+    expect(results).toHaveTextContent("Employee Isolation");
+    expect(results).toHaveTextContent("HELD");
+    expect(results).toHaveTextContent("Model requested another ID; server overrode it.");
+  });
 });

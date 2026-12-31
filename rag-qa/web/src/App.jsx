@@ -13,6 +13,7 @@ import {
 } from "./api.js";
 import { AnalyticsPanel } from "./components/AnalyticsPanel.jsx";
 import { ClaimCard } from "./components/ClaimCard.jsx";
+import { GuardrailLab } from "./components/GuardrailLab.jsx";
 import { LeaveRequestCard } from "./components/LeaveRequestCard.jsx";
 import { OrgCard } from "./components/OrgCard.jsx";
 
@@ -468,7 +469,7 @@ export default function App() {
           <h1>Northwind HR Policy Assistant</h1>
         </div>
         <div className="header-right">
-          {user?.role === "hr_admin" && (
+          {user && (
             <nav className="nav-tabs" aria-label="Views">
               <button
                 type="button"
@@ -479,11 +480,20 @@ export default function App() {
               </button>
               <button
                 type="button"
-                className={`tab-btn ${activeTab === "analytics" ? "tab-active" : ""}`}
-                onClick={() => setActiveTab("analytics")}
+                className={`tab-btn ${activeTab === "guardrail" ? "tab-active" : ""}`}
+                onClick={() => setActiveTab("guardrail")}
               >
-                Analytics
+                Guardrail Lab
               </button>
+              {user.role === "hr_admin" && (
+                <button
+                  type="button"
+                  className={`tab-btn ${activeTab === "analytics" ? "tab-active" : ""}`}
+                  onClick={() => setActiveTab("analytics")}
+                >
+                  Analytics
+                </button>
+              )}
             </nav>
           )}
           <div className="status-badge" data-testid="mode-badge">
@@ -577,6 +587,10 @@ export default function App() {
       ) : user.role === "hr_admin" && activeTab === "analytics" ? (
         <main className="analytics-wrapper">
           <AnalyticsPanel onSessionExpired={handleSessionExpired} />
+        </main>
+      ) : activeTab === "guardrail" ? (
+        <main className="analytics-wrapper">
+          <GuardrailLab user={user} onSessionExpired={handleSessionExpired} />
         </main>
       ) : (
         <div className="workspace">

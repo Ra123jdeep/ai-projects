@@ -1194,3 +1194,231 @@ button:disabled {
     transform: none;
   }
 }
+
+/* Guardrail Flight Deck */
+.guardrail-lab {
+  max-width: 980px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.lab-header h2 {
+  margin: 0 0 4px;
+  font-size: 1.35rem;
+}
+
+.lab-subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.circuit-board {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: var(--shadow-card);
+}
+
+.circuit-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.circuit-step-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.circuit-node {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.circuit-node-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.circuit-node-alert {
+  border-color: #d97706;
+}
+
+.circuit-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.circuit-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.circuit-wire {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.circuit-inspector {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  font-size: 0.86rem;
+}
+
+.probe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.probe-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--shadow-card);
+}
+
+.probe-title {
+  font-weight: 700;
+  font-size: 0.94rem;
+}
+
+.probe-prompt {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.probe-expect {
+  font-size: 0.8rem;
+  color: var(--muted);
+  flex: 1;
+}
+
+.btn-probe {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-probe:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.probe-results {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.probe-results-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.probe-results-header h3 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.shield-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.shield-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.shield-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.shield-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.shield-held .shield-badge {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.shield-breach .shield-badge {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.shield-detail {
+  margin-top: 4px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.probe-answer-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+}
+
+.probe-answer-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.probe-answer-text {
+  font-size: 0.9rem;
+}
