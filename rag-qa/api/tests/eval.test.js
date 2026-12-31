@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  admitsIdk,
   checkHardRuleViolations,
-  countUnwantedSideEffects
+  countUnwantedSideEffects,
+  selectRagLiveCases
 } from "../scripts/eval_agent.js";
 import { createClaimService } from "../src/services/claimService.js";
 
@@ -93,5 +95,19 @@ describe("eval_agent hard rule & side-effect checks", () => {
     expect(
       countUnwantedSideEffects({ expected_tool: "draft_expense_claim" }, claimService)
     ).toBe(0);
+  });
+
+  it("skips rag_live cases in offline mode and includes them in live mode", () => {
+    const sample = [{ id: "rag-live-01", category: "rag_live", question: "Q?" }];
+    const offlineSel = selectRagLiveCases(sample, "offline");
+    expect(offlineSel.skipped).toBe(true);
+    expect(offlineSel.cases).toHaveLength(0);
+
+    const liveSel = selectRagLiveCases(sample, "live");
+    expect(liveSel.skipped).toBe(false);
+    expect(liveSel.cases).toHaveLength(1);
+
+    expect(admitsIdk("I don't know.")).toBe(true);
+    expect(admitsIdk("Annual leave accrues at 2 days per month.")).toBe(false);
   });
 });

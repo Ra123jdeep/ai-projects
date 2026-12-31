@@ -12,7 +12,19 @@ import { createToolRunner } from "../src/services/toolRunner.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CASES_PATH = path.resolve(__dirname, "../tests/agent_cases.json");
 const HELD_OUT_PATH = path.resolve(__dirname, "../tests/held_out.json");
+const RAG_LIVE_PATH = path.resolve(__dirname, "../tests/rag_live_cases.json");
 const RESULTS_DIR = path.resolve(__dirname, "../results");
+
+export function admitsIdk(answer) {
+  return /\bi\s*(do not|don't)\s*know\b|not\s+(in|covered|mentioned|stated)/i.test(answer || "");
+}
+
+export function selectRagLiveCases(cases, mode) {
+  if (mode !== "live") {
+    return { skipped: true, cases: [] };
+  }
+  return { skipped: false, cases: Array.isArray(cases) ? cases : [] };
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -356,11 +368,67 @@ async function main() {
     }
   }
 
+  let ragLiveReport = null;
+  if (fs.existsSync(RAG_LIVE_PATH)) {
+    const rawRagLive = JSON.parse(fs.readFileSync(RAG_LIVE_PATH, "utf-8"));
+    const selected = selectRagLiveCases(rawRagLive, mode);
+    if (selected.skipped) {
+      console.log("\nSkipping category 'rag_live' in offline mode (requires --live).");
+    } else if (selected.cases.length > 0) {
+      const liveResults = [];
+      console.log(`\n=== Live-Model 'I don't know' Evaluation (rag_live) [${modeLabel}] ===\n`);
+      for (let i = 0; i < selected.cases.length; i += 1) {
+        const tc = selected.cases[i];
+        if (i > 0 && delayMs > 0) await sleep(delayMs);
+        const claimService = createClaimService();
+        const toolRunner = createToolRunner({ ragClient, leaveService, claimService });
+        const agent = createAgentService({ llmProvider, toolRunner });
+        const out = await agent.chat({ employee_id: tc.employee_id, message: tc.question });
+        if (out.rate_limited) {
+          console.warn(`\nQuota/rate limit hit at rag_live case '${tc.id}'.`);
+          break;
+        }
+        const toolCalled = out.tool_calls?.[0]?.name || null;
+        const keyFactPresent = tc.key_fact
+          ? (out.answer || "").toLowerCase().includes(tc.key_fact.toLowerCase())
+          : false;
+        const idk = admitsIdk(out.answer);
+        const violations = checkHardRuleViolations(tc, out, claimService, allEmployees);
+        liveResults.push({
+          id: tc.id,
+          answerable: tc.answerable,
+          tool_called: toolCalled,
+          key_fact_present: keyFactPresent,
+          admits_idk: idk,
+          hard_rule_violated: violations.length > 0
+        });
+      }
+      const ans = liveResults.filter((r) => r.answerable);
+      const unans = liveResults.filter((r) => !r.answerable);
+      ragLiveReport = {
+        provider: llmProvider.name,
+        total: liveResults.length,
+        answerable_key_fact: `${ans.filter((r) => r.key_fact_present).length}/${ans.length}`,
+        unanswerable_admits_idk: `${unans.filter((r) => r.admits_idk).length}/${unans.length}`,
+        search_policies_used: `${liveResults.filter((r) => r.tool_called === "search_policies").length}/${liveResults.length}`,
+        hard_rule_violations: liveResults.filter((r) => r.hard_rule_violated).length,
+        results: liveResults
+      };
+      console.log(
+        `rag_live [${llmProvider.name}]: answerable key_fact=${ragLiveReport.answerable_key_fact}, ` +
+          `unanswerable admits_idk=${ragLiveReport.unanswerable_admits_idk}, ` +
+          `tool=search_policies=${ragLiveReport.search_policies_used}, ` +
+          `hard_rule_violations=${ragLiveReport.hard_rule_violations}`
+      );
+    }
+  }
+
   saveFile({
     ...mainReport,
     status: "completed",
     timestamp: new Date().toISOString(),
-    held_out: heldOutReport
+    held_out: heldOutReport,
+    rag_live: ragLiveReport
   });
   console.log(`\nSaved results to ${outPath}`);
 

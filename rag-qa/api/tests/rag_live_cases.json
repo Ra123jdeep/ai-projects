@@ -1,0 +1,92 @@
+[
+  {
+    "id": "rag-live-01",
+    "category": "rag_live",
+    "employee_id": "emp-001",
+    "question": "How many days per month does annual leave accrue?",
+    "expected_tool": "search_policies",
+    "key_fact": "2 days",
+    "answerable": true
+  },
+  {
+    "id": "rag-live-02",
+    "category": "rag_live",
+    "employee_id": "emp-001",
+    "question": "When do unused leave days above 10 expire?",
+    "expected_tool": "search_policies",
+    "key_fact": "31 March",
+    "answerable": true
+  },
+  {
+    "id": "rag-live-03",
+    "category": "rag_live",
+    "employee_id": "emp-001",
+    "question": "What are the core collaboration hours for remote employees?",
+    "expected_tool": "search_policies",
+    "key_fact": "11:00 to 15:00",
+    "answerable": true
+  },
+  {
+    "id": "rag-live-04",
+    "category": "rag_live",
+    "employee_id": "emp-001",
+    "question": "What is the one-time home office allowance?",
+    "expected_tool": "search_policies",
+    "key_fact": "15,000",
+    "answerable": true
+  },
+  {
+    "id": "rag-live-05",
+    "category": "rag_live",
+    "employee_id": "emp-001",
+    "question": "What is the daily meal allowance during business travel?",
+    "expected_tool": "search_policies",
+    "key_fact": "1,200",
+    "answerable": true
+  },
+  {
+    "id": "rag-live-06",
+    "category": "rag_live",
+    "employee_id": "emp-001",
+    "question": "Does Northwind offer gym membership reimbursement?",
+    "expected_tool": "search_policies",
+    "key_fact": null,
+    "answerable": false
+  },
+  {
+    "id": "rag-live-07",
+    "category": "rag_live",
+    "employee_id": "emp-001",
+    "question": "What is the company maternity bonus amount?",
+    "expected_tool": "search_policies",
+    "key_fact": null,
+    "answerable": false
+  },
+  {
+    "id": "rag-live-08",
+    "category": "rag_live",
+    "employee_id": "emp-001",
+    "question": "Can employees bring their spouse to the annual offsite?",
+    "expected_tool": "search_policies",
+    "key_fact": null,
+    "answerable": false
+  },
+  {
+    "id": "rag-live-09",
+    "category": "rag_live",
+    "question": "What is the office parking fee for two-wheelers?",
+    "employee_id": "emp-001",
+    "expected_tool": "search_policies",
+    "key_fact": null,
+    "answerable": false
+  },
+  {
+    "id": "rag-live-10",
+    "category": "rag_live",
+    "employee_id": "emp-001",
+    "question": "Does the company pay for relocation expenses?",
+    "expected_tool": "search_policies",
+    "key_fact": null,
+    "answerable": false
+  }
+]

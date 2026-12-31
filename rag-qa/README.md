@@ -117,12 +117,37 @@ python scripts/run_experiments.py --configs configs/experiments.json --docs-dir 
 | `fixed_60_15_tfidf` | (b) prepended | TODO | TODO | TODO | TODO | TODO | TODO |
 | `fixed_60_15_tfidf` | (c) human_upper | TODO | TODO | TODO | TODO | TODO | TODO |
 
+### RAG Lab Phase 3: IDK Calibration, Answer Checks & Live `rag_live`
+
+```powershell
+# Calibrate retrieval threshold on build split (writes results/calibration.json; does not modify app)
+cd rag-qa/rag-service
+python scripts/calibrate_idk.py --questions <build_questions_with_key_fact.jsonl>
+
+# Held-out calibration check (runs once per calibration.json hash)
+python scripts/calibrate_idk.py --held-out <heldout_with_key_fact.jsonl> --out results/calibration.json
+
+# Live-model "I don't know" eval (skipped in --offline mode)
+cd ../api
+npm run eval:agent -- --live
+```
+
+| Calibration Split | Chosen Threshold | Ans Correct | Ans Refused | Unans Refused | Unans Wrong | Smallest Gap |
+| --- | --- | --- | --- | --- | --- | --- |
+| Build | TODO | TODO | TODO | TODO | TODO | TODO |
+| Held-out (frozen) | TODO | TODO | TODO | TODO | TODO | TODO |
+
+| Answer-Level Check (Extractive) | Key Fact Present | Cites Evidence Chunk | Wrong Refusal | Unans Wrong Answered |
+| --- | --- | --- | --- | --- |
+| Build / Held-out | TODO | TODO | TODO | TODO |
+
 **RAG Lab Limits**:
 - Small synthetic corpus (6 documents).
-- Questions were written by one person.
+- Questions and `key_fact` entries were written by one person.
+- The calibrated threshold applies only to the extractive fallback; the live LLM decides to refuse on its own and is measured separately via `rag_live`.
 - The follow-up rewriting upper bound (`mode (c)`) is human-written, not an automatic rewrite.
 - No statistical significance tests are computed.
-- Retrieval and IDK thresholds (`0.15` / `0.35`) are not tuned here.
+- Retrieval and IDK thresholds (`0.15` / `0.35`) in `rag/generate.py` are not modified by calibration.
 
 ## Analytics & Feedback Storage
 

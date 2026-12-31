@@ -322,3 +322,103 @@ def test_latency_fields_followup_modes_and_placeholder_refusal(tmp_path):
     assert set(first_row["followup_modes"].keys()) == {"raw", "prepended", "human_rewritten"}
     assert "median" in first_row["metrics"]["latency_ms"]
     assert "p95" in first_row["metrics"]["latency_ms"]
+
+
+def test_calibration_sweep_tie_overlap_json_and_heldout_guard(tmp_path):
+    from rag.generate import MIN_RETRIEVAL_SCORE, MIN_WEIGHTED_OVERLAP
+    from scripts.calibrate_idk import (
+        SCORE_GRID,
+        compute_group_gap,
+        evaluate_threshold,
+        load_calibration_questions,
+        run_calibration,
+        run_held_out_calibration,
+        select_threshold,
+    )
+
+    # App thresholds must remain untouched
+    assert MIN_RETRIEVAL_SCORE == 0.15
+    assert MIN_WEIGHTED_OVERLAP == 0.35
+
+    # Missing key_fact and TODO placeholder refused
+    missing_kf = tmp_path / "missing_kf.jsonl"
+    missing_kf.write_text(
+        json.dumps({"question": "Q?", "evidence": "ev", "answerable": True}) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="missing 'key_fact'"):
+        load_calibration_questions(missing_kf)
+
+    todo_kf = tmp_path / "todo_kf.jsonl"
+    todo_kf.write_text(
+        json.dumps({"question": "Q?", "evidence": "ev", "key_fact": "TODO", "answerable": True}) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="TODO"):
+        load_calibration_questions(todo_kf)
+
+    # Sweep counts, tie rule (higher threshold wins), and overlap detection
+    records = [
+        {"question": "a1", "answerable": True, "best_score": 0.40},
+        {"question": "a2", "answerable": True, "best_score": 0.30},
+        {"question": "u1", "answerable": False, "best_score": 0.20},
+        {"question": "u2", "answerable": False, "best_score": 0.10},
+    ]
+    sweep = [evaluate_threshold(records, t) for t in SCORE_GRID]
+    # Both 0.25 and 0.30 get 4/4; tie rule picks higher threshold (0.30)
+    assert select_threshold(sweep) == 0.30
+    gap_no_overlap = compute_group_gap(records)
+    assert gap_no_overlap["overlaps"] is False
+    assert gap_no_overlap["smallest_gap"] == pytest.approx(0.10)
+
+    overlap_records = [
+        {"question": "a1", "answerable": True, "best_score": 0.20},
+        {"question": "u1", "answerable": False, "best_score": 0.25},
+    ]
+    assert compute_group_gap(overlap_records)["overlaps"] is True
+
+    # Full run_calibration writes calibration.json and held-out refuses second run
+    root = Path(__file__).resolve().parent.parent
+    docs_dir = root / "data" / "docs"
+    build_q = tmp_path / "build_cal.jsonl"
+    build_q.write_text(
+        "\n".join([
+            json.dumps({
+                "question": "How many days per month does annual leave accrue?",
+                "evidence": "2 days per completed month",
+                "key_fact": "2 days",
+                "answerable": True,
+            }),
+            json.dumps({
+                "question": "Does Northwind offer gym membership reimbursement?",
+                "evidence": "",
+                "key_fact": "",
+                "answerable": False,
+            }),
+        ]),
+        encoding="utf-8",
+    )
+    cal_path = tmp_path / "results" / "calibration.json"
+    payload = run_calibration(questions_path=build_q, docs_dir=docs_dir, out_path=cal_path)
+    assert cal_path.exists()
+    saved_cal = json.loads(cal_path.read_text(encoding="utf-8"))
+    assert saved_cal["chosen_threshold"] == payload["chosen_threshold"]
+    assert "rule" in saved_cal and "questions_hash" in saved_cal
+    assert "answer_checks" in saved_cal
+
+    ledger = tmp_path / "results" / "cal_ledger.json"
+    ho_res = run_held_out_calibration(
+        held_out_path=build_q,
+        docs_dir=docs_dir,
+        calibration_path=cal_path,
+        ledger_path=ledger,
+    )
+    assert ho_res["frozen_threshold"] == saved_cal["chosen_threshold"]
+
+    with pytest.raises(RuntimeError, match="Refusing to run held-out calibration check twice"):
+        run_held_out_calibration(
+            held_out_path=build_q,
+            docs_dir=docs_dir,
+            calibration_path=cal_path,
+            ledger_path=ledger,
+        )
