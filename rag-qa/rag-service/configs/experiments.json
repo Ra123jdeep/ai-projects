@@ -1,0 +1,26 @@
+[
+  {
+    "name": "fixed_60_15_tfidf",
+    "chunking": "fixed",
+    "chunk_size": 60,
+    "overlap": 15,
+    "retriever": "tfidf",
+    "top_k": 5
+  },
+  {
+    "name": "fixed_120_20_tfidf",
+    "chunking": "fixed",
+    "chunk_size": 120,
+    "overlap": 20,
+    "retriever": "tfidf",
+    "top_k": 5
+  },
+  {
+    "name": "by_heading_60_15_tfidf",
+    "chunking": "by_heading",
+    "chunk_size": 60,
+    "overlap": 15,
+    "retriever": "tfidf",
+    "top_k": 5
+  }
+]

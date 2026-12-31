@@ -86,6 +86,31 @@ Results are saved to `api/results/eval_<mode>_<date>.json`. Held-out cases can b
 | `st:paraphrase-multilingual-MiniLM-L12-v2` | TODO | TODO | Requires `sentence-transformers` + internet |
 | `hybrid:paraphrase-multilingual-MiniLM-L12-v2` | TODO | TODO | RRF (`k=60`) combining `tfidf` + `st:` |
 
+## RAG Lab (Phase 1)
+
+`rag-service/rag/config.py` defines `PipelineConfig` (`chunking`, `chunk_size`, `overlap`, `retriever`, `top_k`, `source_filter`) and `build_pipeline()` builds the pipeline in one place. All corpus documents and licences are documented in `rag-service/SOURCES.md`.
+
+```powershell
+# Run build-split experiments (offline TF-IDF configs in configs/experiments.json)
+cd rag-qa/rag-service
+python scripts/run_experiments.py --configs configs/experiments.json --docs-dir data/docs --questions data/testset.jsonl
+
+# Run with held-out split (allowed once per config file hash)
+python scripts/run_experiments.py --configs configs/experiments.json --docs-dir data/docs --questions data/testset.jsonl --held-out data/held_out.jsonl
+```
+
+| Config | Split | hit@1 | hit@3 | hit@5 | MRR | Unanswerable < IDK |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fixed_60_15_tfidf` | build | TODO | TODO | TODO | TODO | TODO |
+| `fixed_120_20_tfidf` | build | TODO | TODO | TODO | TODO | TODO |
+| `by_heading_60_15_tfidf` | build | TODO | TODO | TODO | TODO | TODO |
+
+**RAG Lab Limits**:
+- Small synthetic corpus (6 documents).
+- Questions were written by one person.
+- No statistical significance tests are computed.
+- Retrieval and IDK thresholds (`0.15` / `0.35`) are not tuned here.
+
 ## Analytics & Feedback Storage
 
 - **Data stored** (`api/data/analytics/events.db`, configurable via `ANALYTICS_DB_PATH`): `id`, `timestamp`, `employee_id`, `tools_used` (comma-separated tool names), `answered_idk` (`0`/`1`), `model_busy` (`0`/`1`), `latency_ms`, and `rating` (`null`, `1`, or `-1`).

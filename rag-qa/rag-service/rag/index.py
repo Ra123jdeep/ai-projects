@@ -35,8 +35,17 @@ class VectorIndex:
         except ImportError:
             self.faiss = None
 
-    def search(self, query, k=3):
+    def search(self, query, k=3, source_filter=None):
         q = self.embedder.encode([query]).astype("float32")
+        if source_filter:
+            allowed = [i for i, c in enumerate(self.chunks) if c["doc_id"] == source_filter]
+            if not allowed:
+                return []
+            k = min(k, len(allowed))
+            sims = self.vecs[allowed] @ q[0]
+            pairs = [(allowed[int(j)], float(sims[j])) for j in np.argsort(-sims)[:k]]
+            return [{**self.chunks[i], "score": s} for i, s in pairs]
+
         k = min(k, len(self.chunks))
         if self.faiss is not None:
             scores, idx = self.faiss.search(q, k)
@@ -56,8 +65,11 @@ class HybridIndex:
         self.lexical = VectorIndex(TfidfEmbedder(), chunks)
         self.dense = VectorIndex(dense_embedder, chunks)
 
-    def search(self, query, k=3):
-        n = len(self.chunks)
-        lex_hits = self.lexical.search(query, k=n)
-        dense_hits = self.dense.search(query, k=n)
+    def search(self, query, k=3, source_filter=None):
+        eligible = [c for c in self.chunks if not source_filter or c["doc_id"] == source_filter]
+        n = len(eligible)
+        if n == 0:
+            return []
+        lex_hits = self.lexical.search(query, k=n, source_filter=source_filter)
+        dense_hits = self.dense.search(query, k=n, source_filter=source_filter)
         return reciprocal_rank_fusion([lex_hits, dense_hits], k=self.k, top_k=min(k, n))

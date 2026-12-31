@@ -40,4 +40,6 @@ def get_embedder(name="tfidf"):
         return TfidfEmbedder()
     if name.startswith("st:"):
         return SentenceTransformerEmbedder(name[3:])
+    if name.startswith("dense:"):
+        return SentenceTransformerEmbedder(name[6:])
     raise ValueError(f"Unknown embedder: {name}")
