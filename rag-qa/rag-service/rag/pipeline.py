@@ -4,6 +4,7 @@ from .embed import get_embedder
 from .generate import answer, compute_idf
 from .index import HybridIndex, VectorIndex
 from .loader import load_documents
+from .rerank import CrossEncoderReranker
 
 
 class RAG:
@@ -17,6 +18,7 @@ class RAG:
         generator="auto",
         config=None,
         dense_embedder=None,
+        reranker=None,
     ):
         if config is None:
             config = PipelineConfig(
@@ -56,19 +58,38 @@ class RAG:
         self.top_k = config.top_k
         self.source_filter = config.source_filter
         self.generator = generator
+        if reranker is not None:
+            self.reranker = reranker
+        elif config.rerank is not None:
+            self.reranker = CrossEncoderReranker(config.rerank["model"])
+        else:
+            self.reranker = None
 
     @classmethod
-    def from_config(cls, docs_dir, config: PipelineConfig, generator="auto", dense_embedder=None):
+    def from_config(
+        cls,
+        docs_dir,
+        config: PipelineConfig,
+        generator="auto",
+        dense_embedder=None,
+        reranker=None,
+    ):
         return cls(
             docs_dir=docs_dir,
             config=config,
             generator=generator,
             dense_embedder=dense_embedder,
+            reranker=reranker,
         )
 
     def retrieve(self, question, k=None, source_filter=None):
         effective_filter = source_filter if source_filter is not None else self.source_filter
-        return self.index.search(question, k or self.top_k, source_filter=effective_filter)
+        if self.reranker is None:
+            return self.index.search(question, k or self.top_k, source_filter=effective_filter)
+        target_k = k or self.config.rerank["top_k"]
+        n_candidates = max(self.config.rerank["candidates"], target_k)
+        candidates = self.index.search(question, n_candidates, source_filter=effective_filter)
+        return self.reranker.rerank(question, candidates, top_k=target_k)
 
     def ask(self, question):
         hits = self.retrieve(question)
@@ -84,7 +105,13 @@ class RAG:
         }
 
 
-def build_pipeline(docs_dir, config: PipelineConfig = None, generator="auto", dense_embedder=None):
+def build_pipeline(
+    docs_dir,
+    config: PipelineConfig = None,
+    generator="auto",
+    dense_embedder=None,
+    reranker=None,
+):
     """Single entry point to construct a RAG pipeline from a PipelineConfig."""
     cfg = config or PipelineConfig()
     return RAG.from_config(
@@ -92,4 +119,5 @@ def build_pipeline(docs_dir, config: PipelineConfig = None, generator="auto", de
         config=cfg,
         generator=generator,
         dense_embedder=dense_embedder,
+        reranker=reranker,
     )

@@ -1,0 +1,8 @@
+{"conversation": ["How many days of paid sick leave do employees receive?"], "follow_up": "do I need a doctor's note?", "rewritten": "When is a doctor's note required for sick leave?", "evidence": "TODO", "answerable": true}
+{"conversation": ["What equipment is covered by the home office allowance?"], "follow_up": "is internet reimbursed too?", "rewritten": "Does Northwind reimburse home internet costs for remote work?", "evidence": "TODO", "answerable": true}
+{"conversation": ["When do new hires complete security training?"], "follow_up": "who sets up their laptop?", "rewritten": "Who sets up laptops for new hires during onboarding?", "evidence": "TODO", "answerable": true}
+{"conversation": ["How often are performance check-ins held?"], "follow_up": "are there mid-year reviews?", "rewritten": "Does Northwind conduct mid-year performance reviews?", "evidence": "TODO", "answerable": true}
+{"conversation": ["What is the policy on conflicts of interest?"], "follow_up": "can I accept vendor gifts?", "rewritten": "Can Northwind employees accept gifts from vendors?", "evidence": "TODO", "answerable": true}
+{"conversation": ["What is the hotel booking policy for business travel?"], "follow_up": "are flight upgrades allowed?", "rewritten": "Are business class flight upgrades allowed for business travel?", "evidence": "TODO", "answerable": true}
+{"conversation": ["Who approves remote work requests?"], "follow_up": "does Northwind offer pet insurance?", "rewritten": "Does Northwind offer pet insurance?", "evidence": "TODO", "answerable": false}
+{"conversation": ["When do annual reviews happen?"], "follow_up": "is there a company gym membership?", "rewritten": "Does Northwind provide a gym membership?", "evidence": "TODO", "answerable": false}

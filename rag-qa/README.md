@@ -105,9 +105,22 @@ python scripts/run_experiments.py --configs configs/experiments.json --docs-dir 
 | `fixed_120_20_tfidf` | build | TODO | TODO | TODO | TODO | TODO |
 | `by_heading_60_15_tfidf` | build | TODO | TODO | TODO | TODO | TODO |
 
+### RAG Lab Phase 2: Cross-Encoder Reranker & Follow-up Questions
+
+- **Cross-Encoder Reranker (`rerank` in `PipelineConfig`)**: Optional `{"model": "cross-encoder/ms-marco-MiniLM-L-6-v2", "candidates": N, "top_k": K}` switch (off by default). Chosen model: `cross-encoder/ms-marco-MiniLM-L-6-v2` (Apache-2.0 licence, ~22.7M params / ~91 MB). Experiment results record per-query median and 95th-percentile latency (`latency_ms`) and a `delta vs <baseline>` column.
+- **Follow-up Questions (`data/followups_build.jsonl`, `data/followups_heldout.jsonl`)**: Evaluates three modes without any LLM call: `(a)` raw `follow_up`, `(b)` previous user turn prepended, and `(c)` human-written `rewritten` question as an upper bound. Fill in `"TODO"` `evidence` fields before running.
+- **Held-out Guard (`--final` + `FINAL_CONFIGS.txt`)**: Held-out runs require `--final`, a config file listed in `FINAL_CONFIGS.txt` (max 2 configs), and run at most once per config file hash.
+
+| Config | Mode | hit@1 | hit@3 | hit@5 | MRR | Med (ms) | P95 (ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `fixed_60_15_tfidf` | (a) raw | TODO | TODO | TODO | TODO | TODO | TODO |
+| `fixed_60_15_tfidf` | (b) prepended | TODO | TODO | TODO | TODO | TODO | TODO |
+| `fixed_60_15_tfidf` | (c) human_upper | TODO | TODO | TODO | TODO | TODO | TODO |
+
 **RAG Lab Limits**:
 - Small synthetic corpus (6 documents).
 - Questions were written by one person.
+- The follow-up rewriting upper bound (`mode (c)`) is human-written, not an automatic rewrite.
 - No statistical significance tests are computed.
 - Retrieval and IDK thresholds (`0.15` / `0.35`) are not tuned here.
 

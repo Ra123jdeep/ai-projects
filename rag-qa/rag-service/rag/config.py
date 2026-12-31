@@ -14,6 +14,7 @@ class PipelineConfig:
     retriever: str = "tfidf"
     top_k: int = 3
     source_filter: Optional[str] = None
+    rerank: Optional[dict] = None
 
     def __post_init__(self):
         if self.chunking not in ("fixed", "by_heading"):
@@ -37,6 +38,18 @@ class PipelineConfig:
             model_name = self.retriever.split(":", 1)[1].strip()
             if not model_name:
                 raise ValueError(f"Retriever {self.retriever!r} must specify a model name")
+        if self.rerank is not None:
+            if not isinstance(self.rerank, dict):
+                raise ValueError("rerank must be a dict or None")
+            model = self.rerank.get("model")
+            candidates = self.rerank.get("candidates")
+            rerank_top_k = self.rerank.get("top_k")
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError("rerank.model must be a non-empty string")
+            if not isinstance(candidates, int) or not isinstance(rerank_top_k, int):
+                raise ValueError("rerank.candidates and rerank.top_k must be integers")
+            if rerank_top_k < 1 or candidates < rerank_top_k:
+                raise ValueError("rerank requires candidates >= top_k >= 1")
 
     def to_dict(self):
         return asdict(self)
@@ -51,6 +64,7 @@ class PipelineConfig:
             "retriever",
             "top_k",
             "source_filter",
+            "rerank",
         }
         payload = {k: v for k, v in data.items() if k in allowed}
         if "embedder" in data and "retriever" not in payload:

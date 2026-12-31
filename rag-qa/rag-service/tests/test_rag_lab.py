@@ -141,9 +141,41 @@ def test_refuses_second_held_out_run_and_missing_sources_md(tmp_path):
     with pytest.raises(ValueError, match="document row"):
         validate_sources_md(bad_sources, docs_dir)
 
-    # First held-out run succeeds, second run with same config hash is refused
+    # First held-out run succeeds with --final and FINAL_CONFIGS.txt, second run refused
     out_dir = tmp_path / "results"
     ledger = tmp_path / "ledger.json"
+    final_configs = root / "FINAL_CONFIGS.txt"
+
+    # Without --final, held-out is refused
+    with pytest.raises(RuntimeError, match="--final"):
+        run_experiments(
+            configs_path=cfg_path,
+            docs_dir=docs_dir,
+            questions_path=questions_path,
+            out_dir=out_dir,
+            sources_path=sources_path,
+            held_out_path=held_out_path,
+            final=False,
+            final_configs_path=final_configs,
+            ledger_path=ledger,
+        )
+
+    # Config not listed in FINAL_CONFIGS.txt is refused
+    unlisted_cfg = tmp_path / "unlisted.json"
+    unlisted_cfg.write_text(cfg_path.read_text(encoding="utf-8"), encoding="utf-8")
+    with pytest.raises(ValueError, match="not listed in"):
+        run_experiments(
+            configs_path=unlisted_cfg,
+            docs_dir=docs_dir,
+            questions_path=questions_path,
+            out_dir=out_dir,
+            sources_path=sources_path,
+            held_out_path=held_out_path,
+            final=True,
+            final_configs_path=final_configs,
+            ledger_path=ledger,
+        )
+
     saved = run_experiments(
         configs_path=cfg_path,
         docs_dir=docs_dir,
@@ -151,6 +183,8 @@ def test_refuses_second_held_out_run_and_missing_sources_md(tmp_path):
         out_dir=out_dir,
         sources_path=sources_path,
         held_out_path=held_out_path,
+        final=True,
+        final_configs_path=final_configs,
         ledger_path=ledger,
     )
     assert len(saved) == 2
@@ -163,6 +197,8 @@ def test_refuses_second_held_out_run_and_missing_sources_md(tmp_path):
             out_dir=out_dir,
             sources_path=sources_path,
             held_out_path=held_out_path,
+            final=True,
+            final_configs_path=final_configs,
             ledger_path=ledger,
         )
 
@@ -188,3 +224,101 @@ def test_default_pipeline_matches_vector_index_on_testset():
         assert [(h["doc_id"], h["chunk_id"], h["text"], round(h["score"], 6)) for h in got] == [
             (h["doc_id"], h["chunk_id"], h["text"], round(h["score"], 6)) for h in expected
         ]
+
+
+class FakeCrossEncoder:
+    """Fake cross-encoder that scores chunks higher when they mention 'sick leave'."""
+
+    def rerank(self, query: str, candidates: list[dict], top_k: int) -> list[dict]:
+        scored = []
+        for idx, c in enumerate(candidates):
+            score = 10.0 if "sick leave" in c["text"].lower() else 1.0
+            scored.append((score, idx, {**c, "retrieval_score": c["score"], "score": score}))
+        scored.sort(key=lambda item: (-item[0], item[1]))
+        return [item[2] for item in scored[:top_k]]
+
+
+def test_rerank_config_validation_reordering_and_off_matches_default():
+    docs_dir = Path(__file__).resolve().parent.parent / "data" / "docs"
+
+    with pytest.raises(ValueError, match="candidates >= top_k"):
+        PipelineConfig(
+            rerank={"model": "cross-encoder/ms-marco-MiniLM-L-6-v2", "candidates": 2, "top_k": 5}
+        )
+
+    # Rerank off matches default output exactly
+    off_rag = build_pipeline(docs_dir, PipelineConfig())
+    default_rag = RAG(docs_dir)
+    assert off_rag.retrieve("annual leave") == default_rag.retrieve("annual leave")
+
+    # Fake cross-encoder reorders candidates
+    rerank_cfg = PipelineConfig(
+        name="reranked",
+        chunking="fixed",
+        chunk_size=60,
+        overlap=15,
+        retriever="tfidf",
+        top_k=2,
+        rerank={"model": "fake-cross-encoder", "candidates": 6, "top_k": 2},
+    )
+    rerank_rag = build_pipeline(docs_dir, rerank_cfg, reranker=FakeCrossEncoder())
+    hits = rerank_rag.retrieve("leave policy")
+    assert len(hits) == 2
+    assert "sick leave" in hits[0]["text"].lower()
+    assert "retrieval_score" in hits[0]
+
+
+def test_latency_fields_followup_modes_and_placeholder_refusal(tmp_path):
+    root = Path(__file__).resolve().parent.parent
+    docs_dir = root / "data" / "docs"
+    sources_path = root / "SOURCES.md"
+    cfg_path = root / "configs" / "experiments.json"
+
+    # Placeholder evidence in followups_build.jsonl must refuse to run
+    with pytest.raises(ValueError, match="TODO"):
+        run_experiments(
+            configs_path=cfg_path,
+            docs_dir=docs_dir,
+            questions_path=root / "data" / "followups_build.jsonl",
+            out_dir=tmp_path / "out_todo",
+            sources_path=sources_path,
+        )
+
+    # Follow-up modes (a), (b), (c) on a small fixture with real evidence
+    fixture_followups = tmp_path / "followups_fixture.jsonl"
+    fixture_followups.write_text(
+        "\n".join([
+            json.dumps({
+                "conversation": ["How many days of paid annual leave do full-time employees receive?"],
+                "follow_up": "and for sick leave?",
+                "rewritten": "How many days of paid sick leave do full-time employees receive?",
+                "evidence": "10 days of paid sick leave",
+                "answerable": True,
+            }),
+            json.dumps({
+                "conversation": ["What is the travel meal allowance?"],
+                "follow_up": "what about dental braces?",
+                "rewritten": "Does Northwind pay for dental braces?",
+                "evidence": "",
+                "answerable": False,
+            }),
+        ]),
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "out_followups"
+    saved = run_experiments(
+        configs_path=cfg_path,
+        docs_dir=docs_dir,
+        questions_path=fixture_followups,
+        out_dir=out_dir,
+        sources_path=sources_path,
+    )
+    assert len(saved) == 1
+    payload = json.loads(saved[0].read_text(encoding="utf-8"))
+    assert payload["is_followup"] is True
+    assert "upper bound written by a person" in payload["note"]
+    first_row = payload["results"][0]
+    assert set(first_row["followup_modes"].keys()) == {"raw", "prepended", "human_rewritten"}
+    assert "median" in first_row["metrics"]["latency_ms"]
+    assert "p95" in first_row["metrics"]["latency_ms"]
